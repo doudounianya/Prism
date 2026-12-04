@@ -9,7 +9,8 @@ internal static class PlcParameterEntry
 {
     public static ParameterEntry Create(PlcDisplayField field, string name, Func<string, Task> commit) =>
         new(name, field.Unit, field.Edit.Draft, field.Binding.DataType == PlcDataType.String,
-            value => Validate(field.Binding, value), commit);
+            value => Validate(field.Binding, value), commit)
+        { IsBoolean = field.Binding.DataType == PlcDataType.Bool };
 
     private static string? Validate(PlcVariableBinding binding, string input)
     {

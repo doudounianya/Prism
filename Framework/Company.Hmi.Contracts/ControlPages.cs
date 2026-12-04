@@ -36,7 +36,10 @@ public interface IModeRequestRow
 
 /// <summary>产品在打开键盘时存储提交上下文，并在提交时重新确认权限和目标。</summary>
 public sealed record ParameterEntry(string Name, string Unit, string Draft, bool IsText,
-    Func<string, string?> Validate, Func<string, Task> CommitAsync);
+    Func<string, string?> Validate, Func<string, Task> CommitAsync)
+{
+    public bool IsBoolean { get; init; }
+}
 
 public interface IParameterPage
 {

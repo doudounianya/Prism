@@ -138,7 +138,7 @@ public sealed class ComponentOperationSession
             !(suffix.StartsWith(".Positions[", StringComparison.Ordinal) && suffix.EndsWith("].Run", StringComparison.Ordinal) &&
               int.TryParse(suffix[11..^5], out var position) && position >= 0) &&
             !(suffix.StartsWith(".RelativePositions[", StringComparison.Ordinal) && suffix.EndsWith("].Run", StringComparison.Ordinal) &&
-              int.TryParse(suffix[19..^5], out var relativePosition) && relativePosition is >= 0 and <= 9))
+              int.TryParse(suffix[19..^5], out var relativePosition) && relativePosition >= 0))
             throw new ArgumentException("不支持的取反命令。", nameof(suffix));
         var generation = _generation; var token = _target.Token;
         var audit = BeginAudit("ToggleCommand");

@@ -16,5 +16,15 @@
   { "Key": "CYL[0].Parameters.Retract.AlarmTimeout", "Type": "Int16", "Initial": 600, "WriteMode": "参数暂存" },
   { "Key": "CYL[0].Parameters.Extend.ArrivalDelay", "Type": "Int16", "Initial": 140, "WriteMode": "参数暂存" },
   { "Key": "CYL[0].Parameters.Extend.AlarmTimeout", "Type": "Int16", "Initial": 620, "WriteMode": "参数暂存" },
-  { "Key": "CYL[0].ResetFault", "Type": "Bool", "Initial": false, "WriteMode": "握手请求", "WriteOnly": true }
+  { "Key": "CYL[0].ResetFault", "Type": "Bool", "Initial": false, "WriteMode": "握手请求", "WriteOnly": true },
+  { "Key": "CYL[0].Alarm", "Type": "Bool", "Initial": true, "AppendCylinder": true },
+  { "Key": "CYL[0].AlarmCode", "Type": "Int16", "Initial": 2, "AppendCylinder": true },
+  { "Key": "CYL[0].PlcState", "Type": "Int16", "Initial": 5, "AppendCylinder": true },
+  { "Key": "CYL[0].Retract.Output", "Type": "Bool", "Initial": false, "AppendCylinder": true },
+  { "Key": "CYL[0].Extend.Output", "Type": "Bool", "Initial": false, "AppendCylinder": true },
+  { "Key": "CYL[0].ActionCount", "Type": "Int32", "Initial": 1, "AppendCylinder": true },
+  { "Key": "CYL[0].Parameters.SingleAct", "Type": "Bool", "Initial": false, "WriteMode": "参数暂存", "AppendCylinder": true },
+  { "Key": "CYL[0].Parameters.VirtualSensor", "Type": "Bool", "Initial": false, "WriteMode": "参数暂存", "AppendCylinder": true },
+  { "Key": "CYL[0].Parameters.Retract.SimulationTime", "Type": "Int32", "Initial": 500, "WriteMode": "参数暂存", "AppendCylinder": true },
+  { "Key": "CYL[0].Parameters.Extend.SimulationTime", "Type": "Int32", "Initial": 500, "WriteMode": "参数暂存", "AppendCylinder": true }
 ]

@@ -148,6 +148,20 @@ def set_loopback_points(book, parameter_points=(), *, mode_operations=False, ext
             if command := point.get("Command"):
                 points[command] = ("Fixture." + key, None, data_type, "W", "握手请求")
 
+    if any(point.get("AppendCylinder") for point in parameter_points):
+        cylinder = book["气缸_OpcUa"]
+        columns, rows = worksheet_rows(cylinder, "HMI变量标识")
+        existing = {cylinder.cell(row, columns["HMI变量标识"]).value for row in rows}
+        for point in parameter_points:
+            key = point["Key"]
+            if not point.get("AppendCylinder") or key in existing:
+                continue
+            if not key.startswith("CYL[0]."):
+                raise ValueError(f"Invalid cylinder fixture field: {key}")
+            row = cylinder.max_row + 1
+            set_cells(cylinder, row, columns, {"HMI变量标识": key, "界面名称": key, "构件编号": "CYL[0]", "PLC编号": "PLC01"})
+            extend_loopback_table(cylinder, row)
+
     for sheet in book.worksheets:
         if not sheet.title.endswith(("_OpcUa", "_Modbus")):
             continue

@@ -15,12 +15,16 @@
  </Window.Resources>
  <StackPanel Margin="24">
   <TextBlock x:Name="ParameterName" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,14"/>
-  <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+  <Grid x:Name="TextInputPanel"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <TextBox x:Name="Input" Height="60" FontSize="28" Padding="12,0" VerticalContentAlignment="Center" MaxLength="160" TextChanged="InputChanged">
     <TextBox.Template><ControlTemplate TargetType="TextBox"><Border Background="{TemplateBinding Background}" BorderBrush="#1765D2" BorderThickness="1" CornerRadius="4"><ScrollViewer x:Name="PART_ContentHost" Style="{x:Null}" Padding="0" Margin="0" VerticalAlignment="Center" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" Focusable="False"/></Border></ControlTemplate></TextBox.Template>
    </TextBox>
    <TextBlock x:Name="Unit" Grid.Column="1" Margin="10,0,0,0" FontSize="15"/>
   </Grid>
+  <ComboBox x:Name="BooleanChoice" Height="48" FontSize="20" SelectedValuePath="Tag" Visibility="Collapsed">
+   <ComboBoxItem Content="关闭" Tag="False"/>
+   <ComboBoxItem Content="开启" Tag="True"/>
+  </ComboBox>
   <TextBlock x:Name="WriteAvailability" Visibility="Collapsed" Foreground="#996419" FontSize="14" TextWrapping="Wrap" Margin="0,10,0,0"/>
   <TextBlock x:Name="InputError" Foreground="#C53D35" TextWrapping="Wrap" MinHeight="32" Margin="0,8,0,0"/>
   <UniformGrid x:Name="Keypad" Columns="3" Margin="-4,0,-4,8">

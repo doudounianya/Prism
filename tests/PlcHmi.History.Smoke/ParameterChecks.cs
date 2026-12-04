@@ -126,6 +126,12 @@ internal static partial class Program
             await Wait(() => cylinder.Retract is { Elapsed.HasCurrentValue: true, Elapsed.Value: "34", ArrivalDelay.HasCurrentValue: true,
                 CommandFeedback.BooleanValue: not null } && cylinder.Extend?.CommandFeedback?.BooleanValue is not null,
                 $"{actor} can view live cylinder timing and parameters");
+            await Wait(() => cylinder.CurrentState == "缩回超时报警" && cylinder.PlcAlarmText == "缩回超时" &&
+                cylinder.PlcFeedback is { StateCode.Value: "5", AlarmCode.Value: "2", ActionCount.Value: "1",
+                    RetractOutput.BooleanValue: false, ExtendOutput.BooleanValue: false } &&
+                cylinder.Options is { VirtualSensor.HasCurrentValue: true, SingleAct.HasCurrentValue: true,
+                    RetractSimulationTime.HasCurrentValue: true, ExtendSimulationTime.HasCurrentValue: true },
+                $"{actor} sees the actual PLC cylinder alarm, state, outputs, action count and setup");
             var delay = cylinder.Retract!.ArrivalDelay!;
             bool extending = cylinder.Extend!.CommandFeedback!.BooleanValue != true;
             await VerifyPage(cylinder, cylinderPage, delay, extending ? "Extend" : "Retract", 3, "cylinder", async button =>
@@ -144,9 +150,39 @@ internal static partial class Program
                         (extending ? ExtendFeedback : RetractFeedback, true)]),
                     $"{role} sends the cylinder parameter and clears the opposite direction before setting the requested direction");
                 expectedWrites += 3;
+
+                var options = cylinder.Options!;
+                var singleAct = options.SingleAct!;
+                var virtualSensor = options.VirtualSensor!;
+                var simulationTime = options.RetractSimulationTime!;
+                bool singleActOn = singleAct.BooleanValue == false;
+                bool virtualOn = virtualSensor.BooleanValue == false;
+                string time = (510 + roleNumber).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                await EditBooleanThroughDialog(cylinderPage, singleAct, singleActOn);
+                await Wait(() => singleAct.BooleanValue == singleActOn && cylinder.CanOperate,
+                    $"{role} writes and reads back the single-acting setting");
+                await EditThroughDialog(cylinderPage, simulationTime, time);
+                await Wait(() => simulationTime.Value == time && cylinder.CanOperate,
+                    $"{role} writes and reads back the simulated retract time");
+                await EditBooleanThroughDialog(cylinderPage, virtualSensor, virtualOn);
+                await Wait(() => virtualSensor.BooleanValue == virtualOn && cylinder.CanOperate,
+                    $"{role} writes and reads back the virtual sensor setting");
+                nodes.SetCylinderFeedback(false, 2, 0);
+                await Wait(() => cylinder.CurrentState == (virtualOn ? "已伸出（模拟）" : "已伸出") &&
+                    cylinder.SensorSource == (virtualOn ? "虚拟传感器 · 定时模拟到位" : "物理传感器") &&
+                    cylinder.PlcAlarmText == "无报警", $"{role} sees the correct source of the PLC completion");
+                nodes.SetCylinderFeedback(true, 5, 2);
+                await Wait(() => cylinder.CurrentState == "缩回超时报警",
+                    $"{role} sees the PLC alarm return without inferring it from command flags");
+                Check(nodes.ParameterWrites().Skip(expectedWrites).SequenceEqual(
+                    [(singleAct.LogicalId, (object)singleActOn), (simulationTime.LogicalId, int.Parse(time)),
+                     (virtualSensor.LogicalId, virtualOn)]),
+                    $"{role} changes only the intended settings");
+                expectedWrites += 3;
             });
 
             if (role is not null) await Logout(window, session);
+            Check(nodes.ModeWrites().Length == 0, $"{actor} does not write PLC-side debug on sign-in or sign-out");
 
             async Task VerifyPage(ComponentParameterViewModel model, FrameworkElement page, PlcDisplayField field,
                 string action, int buttonCount, string name, Func<Button, Task> exercise, Button? positionRun = null)
@@ -182,6 +218,10 @@ internal static partial class Program
                         field.HasCurrentValue && buttons.All(item => !item.IsEnabled) && positionRun?.IsEnabled != true,
                     $"{actor} keeps {name} values visible and controls read-only {reason}");
                     Check(((IParameterPage)model).BeginEntry(field) is null, $"the {name} editor cannot open {reason}");
+                    if (model is CylinderParameterViewModel { Options.VirtualSensor: { } virtualSensor })
+                        Check(!FindParameterSwitch(page, virtualSensor).IsEnabled &&
+                            ((IParameterPage)model).BeginEntry(virtualSensor) is null,
+                            $"the virtual sensor switch is read-only {reason}");
                     // Route the click to the actual handler to verify that the command also rejects operations.
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     await ((IParameterPage)model).OperateAsync(action);
@@ -217,6 +257,30 @@ internal static partial class Program
         finally
         {
             if (dialog?.IsVisible == true) Window.GetWindow(dialog)?.Close();
+        }
+    }
+
+    private static Button FindParameterSwitch(FrameworkElement page, PlcDisplayField field) =>
+        Walk<Button>(page).Single(button => button.IsVisible && ReferenceEquals(button.DataContext, field));
+
+    private static async Task EditBooleanThroughDialog(FrameworkElement page, PlcDisplayField field, bool value)
+    {
+        var button = FindParameterSwitch(page, field);
+        var opening = button.Dispatcher.InvokeAsync(() => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+        ParameterEntryDialog? dialog = null;
+        try
+        {
+            await Wait(() => (dialog = Application.Current.Windows.OfType<ParameterEntryDialog>()
+                .SingleOrDefault(window => window.IsVisible)) is not null, "the packaged Boolean parameter selector opens");
+            var choice = (ComboBox)dialog!.FindName("BooleanChoice");
+            Check(choice.IsVisible, "the Boolean editor displays the on/off selector");
+            choice.SelectedValue = value.ToString();
+            Click((Button)dialog.FindName("ConfirmButton"));
+            await opening.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            if (dialog?.IsVisible == true) dialog.Close();
         }
     }
 

@@ -8,3 +8,9 @@ namespace Company.PlcHmi.Main.Models;
 public sealed record CylinderDirectionRow(string Direction, PlcDisplayField? CommandFeedback, PlcDisplayField? Sensor,
     PlcDisplayField? Complete, PlcDisplayField? Alarm, PlcDisplayField? Elapsed,
     PlcDisplayField? ArrivalDelay = null, PlcDisplayField? AlarmDelay = null);
+
+public sealed record CylinderPlcFeedback(PlcDisplayField? Alarm, PlcDisplayField? AlarmCode, PlcDisplayField? StateCode,
+    PlcDisplayField? RetractOutput, PlcDisplayField? ExtendOutput, PlcDisplayField? ActionCount);
+
+public sealed record CylinderOptions(PlcDisplayField? SingleAct, PlcDisplayField? VirtualSensor,
+    PlcDisplayField? RetractSimulationTime, PlcDisplayField? ExtendSimulationTime);

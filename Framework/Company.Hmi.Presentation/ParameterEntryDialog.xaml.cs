@@ -16,13 +16,24 @@ public partial class ParameterEntryDialog : Window
         ParameterName.Text = entry.Name;
         Unit.Text = entry.Unit;
         Input.Text = entry.Draft;
-        if (entry.IsText)
+        if (entry.IsBoolean)
+        {
+            TextInputPanel.Visibility = Visibility.Collapsed;
+            BooleanChoice.Visibility = Visibility.Visible;
+            BooleanChoice.SelectedValue = bool.TryParse(entry.Draft, out var enabled) ? enabled.ToString() : null;
+            Title = "设置参数";
+        }
+        if (entry.IsText || entry.IsBoolean)
         {
             Keypad.Visibility = Visibility.Collapsed;
             EditKeys.Visibility = Visibility.Collapsed;
-            Title = "名称输入";
+            if (entry.IsText) Title = "名称输入";
         }
-        Loaded += (_, _) => { Input.Focus(); Input.SelectAll(); };
+        Loaded += (_, _) =>
+        {
+            if (_entry.IsBoolean) BooleanChoice.Focus();
+            else { Input.Focus(); Input.SelectAll(); }
+        };
     }
 
     private void InputChanged(object sender, TextChangedEventArgs e)
@@ -43,7 +54,15 @@ public partial class ParameterEntryDialog : Window
     // 写入由调用页面在弹窗关闭后执行，取消路径不会下发。
     private void ConfirmClicked(object sender, RoutedEventArgs e)
     {
-        if (_entry.Validate(Input.Text) is { } error) { InputError.Text = error; Input.Focus(); return; }
-        InputValue = Input.Text; DialogResult = true;
+        var value = _entry.IsBoolean ? BooleanChoice.SelectedValue as string ?? "" : Input.Text;
+        if (_entry.Validate(value) is { } error)
+        {
+            InputError.Text = error;
+            if (_entry.IsBoolean) BooleanChoice.Focus();
+            else Input.Focus();
+            return;
+        }
+        InputValue = value;
+        DialogResult = true;
     }
 }

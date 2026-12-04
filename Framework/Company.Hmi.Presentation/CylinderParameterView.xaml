@@ -29,6 +29,18 @@
   <DataTemplate x:Key="CylinderNumericValue"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding Value,FallbackValue=—,TargetNullValue=—}" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="{Binding Unit}" VerticalAlignment="Center" Margin="6,0,0,0" FontSize="15"/></StackPanel></DataTemplate>
   <DataTemplate x:Key="CylinderTableValue"><StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding State}"><TextBlock Text="{Binding Value,FallbackValue=—,TargetNullValue=—}" FontSize="17"/><TextBlock Text="{Binding Unit}" FontSize="15" Margin="5,0,0,0" VerticalAlignment="Center"/></StackPanel></DataTemplate>
   <DataTemplate x:Key="CylinderDelayInput"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="45"/></Grid.ColumnDefinitions><TextBox Style="{StaticResource CylinderInput}"/><TextBlock Grid.Column="1" Text="{Binding Unit}" VerticalAlignment="Center" HorizontalAlignment="Center"/></Grid></DataTemplate>
+  <DataTemplate x:Key="CylinderBooleanInput">
+   <Button MinHeight="40" Padding="12,0" Click="BooleanParameterClicked" ToolTip="{Binding State}">
+    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource StableStateButton}">
+     <Setter Property="IsEnabled" Value="{Binding Edit.CanEdit,FallbackValue=False}"/>
+     <Setter Property="Content" Value="未知"/>
+     <Style.Triggers>
+      <DataTrigger Binding="{Binding DisplayBooleanValue}" Value="True"><Setter Property="Content" Value="开启"/></DataTrigger>
+      <DataTrigger Binding="{Binding DisplayBooleanValue}" Value="False"><Setter Property="Content" Value="关闭"/></DataTrigger>
+     </Style.Triggers>
+    </Style></Button.Style>
+   </Button>
+  </DataTemplate>
   <Style x:Key="CylinderCard" TargetType="Border"><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#DAE5F1"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="14"/><Setter Property="Margin" Value="4"/><Setter Property="MinHeight" Value="88"/></Style>
   <Style x:Key="CylinderCardLabel" TargetType="TextBlock"><Setter Property="Foreground" Value="#627A94"/><Setter Property="FontSize" Value="15"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
  </ResourceDictionary></UserControl.Resources>
@@ -61,6 +73,62 @@
     <TextBlock Grid.Row="3" Text="伸出报警延时" VerticalAlignment="Center"/><ContentControl Grid.Row="3" Grid.Column="1" Content="{Binding Extend.AlarmDelay}" ContentTemplate="{StaticResource CylinderDelayInput}"/>
    </Grid></StackPanel>
   </Grid></Border>
+  <Border Style="{StaticResource Panel}" Padding="24,20" Margin="0,0,0,12"
+          Visibility="{Binding HasExtendedCylinderFields,Converter={StaticResource CylinderVisibility}}">
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width=".8*"/><ColumnDefinition Width="28"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
+    <StackPanel>
+     <TextBlock Text="PLC 反馈" Style="{StaticResource SectionTitle}" FontSize="19" Margin="0,0,0,12"/>
+     <TextBlock Text="{Binding PlcAlarmText}" Foreground="{Binding StateColor}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+     <WrapPanel Margin="0,10,0,4">
+      <StackPanel Orientation="Horizontal" Margin="0,0,24,8">
+       <TextBlock Text="状态码" Margin="0,0,8,0"/>
+       <TextBlock Text="{Binding PlcFeedback.StateCode.Value,FallbackValue=—,TargetNullValue=—}" FontWeight="SemiBold"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,24,8">
+       <TextBlock Text="报警代码" Margin="0,0,8,0"/>
+       <TextBlock Text="{Binding PlcFeedback.AlarmCode.Value,FallbackValue=—,TargetNullValue=—}" FontWeight="SemiBold"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+       <TextBlock Text="累计动作" Margin="0,0,8,0"/>
+       <TextBlock Text="{Binding PlcFeedback.ActionCount.Value,FallbackValue=—,TargetNullValue=—}" FontWeight="SemiBold"/>
+       <TextBlock Text="次" Margin="4,0,0,0"/>
+      </StackPanel>
+     </WrapPanel>
+     <WrapPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,24,8">
+       <Ellipse Tag="{Binding PlcFeedback.RetractOutput}" Style="{StaticResource CylinderLamp}"/>
+       <TextBlock Text="缩回线圈输出" Margin="8,0,0,0"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+       <Ellipse Tag="{Binding PlcFeedback.ExtendOutput}" Style="{StaticResource CylinderLamp}"/>
+       <TextBlock Text="伸出线圈输出" Margin="8,0,0,0"/>
+      </StackPanel>
+     </WrapPanel>
+    </StackPanel>
+    <Border Grid.Column="1" Background="#DAE5F1" Width="1" Margin="0,6"/>
+    <StackPanel Grid.Column="2">
+     <TextBlock Text="气缸配置" Style="{StaticResource SectionTitle}" FontSize="19" Margin="0,0,0,12"/>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="48"/><RowDefinition Height="52"/><RowDefinition Height="52"/></Grid.RowDefinitions>
+      <TextBlock Text="单作用气缸" VerticalAlignment="Center"/>
+      <ContentControl Grid.Column="1" Content="{Binding Options.SingleAct}" ContentTemplate="{StaticResource CylinderBooleanInput}"/>
+      <TextBlock Grid.Row="1" Text="虚拟传感器" VerticalAlignment="Center"/>
+      <ContentControl Grid.Row="1" Grid.Column="1" Content="{Binding Options.VirtualSensor}"
+                      ContentTemplate="{StaticResource CylinderBooleanInput}" ToolTip="开启后由 PLC 定时模拟到位"/>
+      <TextBlock Grid.Row="2" Text="模拟缩回时间" VerticalAlignment="Center"/>
+      <ContentControl Grid.Row="2" Grid.Column="1" Content="{Binding Options.RetractSimulationTime}" ContentTemplate="{StaticResource CylinderDelayInput}"/>
+      <TextBlock Grid.Row="3" Text="模拟伸出时间" VerticalAlignment="Center"/>
+      <ContentControl Grid.Row="3" Grid.Column="1" Content="{Binding Options.ExtendSimulationTime}" ContentTemplate="{StaticResource CylinderDelayInput}"/>
+     </Grid>
+     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+      <TextBlock Text="到位信号来源" Foreground="#627A94" Margin="0,0,12,0"/>
+      <TextBlock Text="{Binding SensorSource}" FontWeight="SemiBold"/>
+     </StackPanel>
+    </StackPanel>
+   </Grid>
+  </Border>
   <Border Style="{StaticResource Note}" Margin="0,0,0,14"><DockPanel><TextBlock Text="气缸操作" FontWeight="SemiBold" Margin="0,0,14,0"/><TextBlock Text="{Binding OperationMessage}" TextWrapping="Wrap"/></DockPanel></Border>
   <TextBlock Text="方向状态与参数" Style="{StaticResource SectionTitle}" FontSize="19" Margin="0,0,0,12"/>
   <Border Style="{StaticResource Panel}" MinHeight="300"><DataGrid x:Name="CylinderDirections" ItemsSource="{Binding Directions}" RowHeight="56" HeadersVisibility="Column" VerticalAlignment="Top"><DataGrid.Resources><Style TargetType="primitives:DataGridColumnHeader" BasedOn="{StaticResource {x:Type primitives:DataGridColumnHeader}}"><Setter Property="HorizontalContentAlignment" Value="Center"/></Style></DataGrid.Resources><DataGrid.Columns>

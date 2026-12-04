@@ -14,6 +14,11 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage
     public string OperationMessage => "气缸 IO 点位待配置。";
     public bool CanUseControls => false;
     public bool HasAlarmFeedback => false;
+    public bool HasExtendedCylinderFields => false;
+    public object? PlcFeedback => null;
+    public object? Options => null;
+    public string PlcAlarmText => "待配置";
+    public string SensorSource => "待配置";
     public object? Retract => null;
     public object? Extend => null;
     public IReadOnlyList<object> Directions => [];

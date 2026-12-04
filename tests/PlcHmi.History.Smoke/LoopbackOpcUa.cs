@@ -7,7 +7,7 @@ using Opc.Ua.Security.Certificates;
 using Opc.Ua.Server;
 
 internal sealed class LoopbackOpcUa(int port, bool verifyParameters, bool verifyModeOperations, bool extraIoGroup,
-    SharedIoFixture? sharedIo) : IDisposable
+    SharedIoFixture? sharedIo, IReadOnlyDictionary<string, object>? componentNodes = null) : IDisposable
 {
     internal const string AddressSpace = "urn:prism:plc:opcua-test";
     private const string ApplicationUri = "urn:prism:plc:opcua-test:server";
@@ -51,7 +51,7 @@ internal sealed class LoopbackOpcUa(int port, bool verifyParameters, bool verify
             TraceConfiguration = new TraceConfiguration(),
         };
         await configuration.Validate(ApplicationType.Server);
-        var replacement = new FixtureServer(reconnected, verifyParameters, verifyModeOperations, extraIoGroup, initialMode, sharedIo);
+        var replacement = new FixtureServer(reconnected, verifyParameters, verifyModeOperations, extraIoGroup, initialMode, sharedIo, componentNodes);
         try
         {
             replacement.Start(configuration);
@@ -85,13 +85,14 @@ internal sealed class LoopbackOpcUa(int port, bool verifyParameters, bool verify
     }
 
     private sealed class FixtureServer(bool reconnected, bool verifyParameters, bool verifyModeOperations,
-        bool extraIoGroup, FixtureMode? initialMode, SharedIoFixture? sharedIo) : StandardServer
+        bool extraIoGroup, FixtureMode? initialMode, SharedIoFixture? sharedIo,
+        IReadOnlyDictionary<string, object>? componentNodes) : StandardServer
     {
         public FixtureNodes Nodes { get; private set; } = null!;
 
         protected override MasterNodeManager CreateMasterNodeManager(IServerInternal server, ApplicationConfiguration configuration)
         {
-            Nodes = new FixtureNodes(server, configuration, reconnected, verifyParameters, verifyModeOperations, extraIoGroup, initialMode, sharedIo);
+            Nodes = new FixtureNodes(server, configuration, reconnected, verifyParameters, verifyModeOperations, extraIoGroup, initialMode, sharedIo, componentNodes);
             return new MasterNodeManager(server, configuration, null, Nodes);
         }
 
@@ -110,14 +111,15 @@ internal sealed class LoopbackOpcUa(int port, bool verifyParameters, bool verify
 internal sealed record FixtureMode(short Mode, short Status, bool[] ActionBank);
 
 internal sealed class FixtureNodes(IServerInternal server, ApplicationConfiguration configuration, bool reconnected,
-    bool verifyParameters, bool verifyModeOperations, bool extraIoGroup, FixtureMode? initialMode, SharedIoFixture? sharedIo)
+    bool verifyParameters, bool verifyModeOperations, bool extraIoGroup, FixtureMode? initialMode, SharedIoFixture? sharedIo,
+    IReadOnlyDictionary<string, object>? componentNodes)
     : CustomNodeManager2(server, configuration, LoopbackOpcUa.AddressSpace)
 {
     internal const string StopBankNode = "Fixture.System.st_UnitMode[0].b_Action";
     private readonly Dictionary<string, BaseDataVariableState> values = new(StringComparer.Ordinal);
     private readonly List<(int Bit, bool Value)> modeWrites = [];
     private readonly List<(string Key, object Value)> parameterWrites = [];
-    private readonly Dictionary<string, ParameterPoint> writablePoints = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> writablePoints = new(StringComparer.Ordinal);
     private int rejectedWrites;
 
     public (bool[] Stop, int Rejected) WriteTrace()
@@ -166,6 +168,16 @@ internal sealed class FixtureNodes(IServerInternal server, ApplicationConfigurat
             feedback[0] = initialized;
             feedback[5] = status == 70;
             Set("b_Signal", feedback);
+        }
+    }
+
+    public void SetCylinderFeedback(bool alarm, short state, short alarmCode)
+    {
+        lock (Lock)
+        {
+            Set("Fixture.CYL[0].Alarm", alarm);
+            Set("Fixture.CYL[0].PlcState", state);
+            Set("Fixture.CYL[0].AlarmCode", alarmCode);
         }
     }
 
@@ -228,7 +240,15 @@ internal sealed class FixtureNodes(IServerInternal server, ApplicationConfigurat
                     bool writable = point.Command is not null || point.WriteMode is not null;
                     AddVariable(folder, point.Node, point.InitialValue(),
                         writable ? AccessLevels.CurrentReadOrWrite : AccessLevels.CurrentRead);
-                    if (writable) writablePoints.Add(point.Node, point);
+                    if (writable) writablePoints.Add(point.Node, point.Key);
+                }
+            }
+            if (componentNodes is not null)
+            {
+                foreach (var (node, value) in componentNodes)
+                {
+                    AddVariable(folder, node, value, AccessLevels.CurrentReadOrWrite);
+                    writablePoints.Add(node, node);
                 }
             }
             AddPredefinedNode(SystemContext, folder);
@@ -261,12 +281,12 @@ internal sealed class FixtureNodes(IServerInternal server, ApplicationConfigurat
                     modeWrites.Add((bit, value[0]));
                     results[index] = ServiceResult.Good;
                 }
-                else if (request.NodeId.Identifier is string node && writablePoints.TryGetValue(node, out var point) &&
+                else if (request.NodeId.Identifier is string node && writablePoints.TryGetValue(node, out var key) &&
                     string.IsNullOrEmpty(request.IndexRange) && request.AttributeId == Attributes.Value &&
                     request.Value.Value is { } scalar && scalar.GetType() == values[node].Value.GetType())
                 {
                     Set(node, scalar);
-                    parameterWrites.Add((point.Key, scalar));
+                    parameterWrites.Add((key, scalar));
                     results[index] = ServiceResult.Good;
                 }
                 else

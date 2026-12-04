@@ -41,6 +41,17 @@ python -B tools/generate_inoproshop_v22_bindings.py $exportXml export-v22.xlsx -
 
 标准启动读取输出目录的 `Config/PLC/CRT_HMI_PLC变量绑定配置.xlsx`。本机 Debug 可通过被 Git 忽略的 `ConfigurationProfiles/Debug/PLC` 提供现场点表，生成时补齐输出目录中的缺失文件。在单独进程中可用 `CRT_HMI_PLC_BINDINGS` 指定其他点表进行验收。启用 PLC01 前应通过现场 OPC UA 只读浏览确认命名空间、节点标识、日期类型及 `aeShift` 的类型。
 
+轴和气缸联调可生成包含写入绑定的点表。PLC01 默认停用，模式控制反馈保持只读。在现场 Debug 点表启用对应设备，并将该次启动的 `CRT_HMI_PLC_WRITES` 设为 `1`。操作仍要求已授权用户、PLC 手动模式／调试状态、调试反馈有效且急停未触发。
+
+```powershell
+python -B tools/generate_inoproshop_v22_bindings.py $exportXml component-writes.xlsx --capacity-time-encoding plc-local --allow-component-writes
+dotnet run --project tests/PlcHmi.History.Smoke/PlcHmi.History.Smoke.csproj -- inoproshop-v22-component-writes component-writes.xlsx
+```
+
+轴的绝对、相对位置参数和运行位采用单元素节点，覆盖每轴 0～29 号位置。气缸方向操作先清相反命令再置位，时间参数使用 PLC 导出中的 `DINT` 毫秒值并保留点表限值。
+
+气缸页显示 PLC 的状态、报警、线圈输出和累计动作次数。启用虚拟传感器时，到位来源标记为定时模拟，输入灯仍显示原始传感器。单作用、虚拟传感器和两个模拟时间参数遵循同一手动调试权限。发布点表只读时，也可以查看这些设置。
+
 诊断入口位于「工艺参数 → W01.P01 → Diagnostics」。按阶段查看龙门、EtherCAT、RTC、TCP 客户端／服务端和 UDP 运行数据。
 
 新版模式与请求的 PLC 声明、字段方向、实机只读核对及写入验收条件见 [V2.2 模式接口](../../examples/PLC/InoProShopV22-MachineState.md)。支持按导出的符号生成单独的写入点表。模式和状态从 `System.st_ModeStatusD.eMode`、`System.st_ModeStatusD.eStatus` 采集。仓库点表中的设备默认停用，模式反馈点位为只读。

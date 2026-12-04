@@ -50,6 +50,11 @@ public partial class CylinderParameterView : UserControl
     }
     private async void OperationClicked(object sender, RoutedEventArgs e)
     { if (DataContext is ICylinderParameterPage vm && sender is Button { Tag: string action }) await vm.OperateAsync(action); }
+    private async void BooleanParameterClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: { } field }) await EditParameterAsync(field);
+    }
+
     private async void ParameterPressed(object sender, MouseButtonEventArgs e)
     { e.Handled = true; if (sender is TextBox { DataContext: { } field }) await EditParameterAsync(field); }
     private async void ParameterKeyDown(object sender, KeyEventArgs e)

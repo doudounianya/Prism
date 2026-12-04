@@ -1,3 +1,7 @@
+using System.Net;
+using System.Net.Sockets;
+using Company.Hardware.PLC.OpcUa.Options;
+using Company.PlcHmi.Plc.Writing;
 using System.Reflection;
 using Company.Hardware.PLC.Models;
 using Company.Hardware.PLC.OpcUa;
@@ -68,6 +72,122 @@ internal static partial class Program
                 ["Gantry", "EtherCAT", "RTC", "TcpClient", "TcpServer", "Udp"]),
             "diagnostic groups are visible through the existing PLC HMI navigation");
         await VerifyV22Capacity(config);
+        return 0;
+    }
+
+    private static async Task<int> VerifyInoProShopV22ComponentWrites(string workbook)
+    {
+        var loader = new PlcBindingConfigProvider(new(), new());
+        var loaded = await loader.LoadAsync(workbook);
+        Check(loaded.Success && !loaded.Configuration!.Devices.Any(device => device.Enabled),
+            "V2.2 component write workbook loads with the PLC disabled");
+        var config = loaded.Configuration!;
+        var enabled = config with
+        {
+            Devices = config.Devices.Select(d => d.Id == "PLC01"
+                ? d with { Enabled = true, SecurityMode = "None", SecurityPolicy = "None" }
+                : d).ToArray()
+        };
+        var validate = typeof(PlcBindingValidator).GetMethod("Validate", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var diagnostics = (IEnumerable<PlcConfigurationDiagnostic>)validate.Invoke(new PlcBindingValidator(), [enabled])!;
+        var errors = diagnostics.Where(d => d.Severity == PlcDiagnosticSeverity.Error).ToArray();
+        if (errors.Length > 0) Console.Error.WriteLine(string.Join(Environment.NewLine, errors.AsEnumerable()));
+        Check(errors.Length == 0, "the V2.2 write workbook passes strict validation with PLC01 enabled in memory");
+
+        var points = enabled.ActiveVariables.ToDictionary(point => point.LogicalId);
+        var writable = points.Values.Where(point => point.Access.HasFlag(PlcAccess.Write)).ToArray();
+        Check(writable.Length > 0 && writable.All(point => point.Category is "轴" or "气缸") &&
+              !points.ContainsKey("UnitMode[0].Request.Debug"),
+            "only axis and cylinder bindings can write; debug derives from PLC feedback");
+
+        const string prefix = "|var|Inovance-PLC.Application.";
+        bool CanWrite(string key, string member, PlcAccess access) =>
+            points.TryGetValue(key, out var binding) && binding.Access == access &&
+            binding.Address is OpcUaBindingAddress { ArrayIndex: null, ArrayColumn: null } address &&
+            address.NodeIdentifier == "s=" + prefix + member;
+
+        Check(Enumerable.Range(0, 32).All(axis => Enumerable.Range(0, 30).All(slot =>
+                  CanWrite($"Axis[{axis}].Positions[{slot}].Run", $"Axis.st_AxisD[{axis}].abAbsOn[{slot}]", PlcAccess.Write) &&
+                  CanWrite($"Axis[{axis}].RelativePositions[{slot}].Run", $"Axis.st_AxisD[{axis}].abRelOn[{slot}]", PlcAccess.Write) &&
+                  CanWrite($"Axis[{axis}].st_Action.b_Abs_On[{slot}]", $"Axis.st_AxisD[{axis}].abAbsOn[{slot}]", PlcAccess.Read) &&
+                  CanWrite($"Axis[{axis}].st_Action.b_Rel_On[{slot}]", $"Axis.st_AxisD[{axis}].abRelOn[{slot}]", PlcAccess.Read) &&
+                  CanWrite($"Axis[{axis}].st_Parameter.i_Abs_Pos[{slot}]", $"Axis.st_AxisP[{axis}].alrAbsPos[{slot}]", PlcAccess.ReadWrite) &&
+                  CanWrite($"Axis[{axis}].Positions[{slot}].Speed", $"Axis.st_AxisP[{axis}].alrAbsVel[{slot}]", PlcAccess.ReadWrite) &&
+                  CanWrite($"Axis[{axis}].st_Parameter.i_Rel_Pos[{slot}]", $"Axis.st_AxisP[{axis}].alrRelPos[{slot}]", PlcAccess.ReadWrite))),
+            "absolute and relative positions across all 32 axes address individual slots 0 through 29");
+
+        Check(Enumerable.Range(0, 32).All(index =>
+                  CanWrite($"CYL[{index}].Alarm", $"Cylinder.st_CylinderD[{index}].bAlarm", PlcAccess.Read) &&
+                  CanWrite($"CYL[{index}].AlarmCode", $"Cylinder.st_CylinderD[{index}].nCode", PlcAccess.Read) &&
+                  CanWrite($"CYL[{index}].PlcState", $"Cylinder.st_CylinderD[{index}].nState", PlcAccess.Read) &&
+                  CanWrite($"CYL[{index}].ActionCount", $"Cylinder.st_CylinderD[{index}].diActTimes", PlcAccess.Read) &&
+                  CanWrite($"CYL[{index}].Extend.Output", $"Cylinder.st_CylinderD[{index}].bOutExt", PlcAccess.Read) &&
+                  CanWrite($"CYL[{index}].Retract.Output", $"Cylinder.st_CylinderD[{index}].bOutRet", PlcAccess.Read)),
+            "all cylinders map PLC alarms, state, coil outputs and action count as read-only");
+
+        (string Key, string Member, object Initial, string Input, object Expected)[] cases =
+        [
+            ("Axis[0].st_Parameter.i_Jog_Vel", "Axis.st_AxisP[0].lrJogVel", 1d, "9.25", 9.25d),
+            ("Axis[0].Request.Enable", "Axis.st_AxisD[0].bPowerExecute", false, "True", true),
+            ("Axis[0].Request.Home", "Axis.st_AxisD[0].bHomeOn", false, "True", true),
+            ("Axis[0].Request.Stop", "Axis.st_AxisD[0].bStopExecute", false, "True", true),
+            ("Axis[0].Request.ResetFault", "Axis.st_AxisD[0].bResetExecute", false, "True", true),
+            ("Axis[0].Request.ResetFault", "Axis.st_AxisD[0].bResetExecute", false, "False", false),
+            ("Axis[0].Request.JogNegative", "Axis.st_AxisD[0].bBackwardOn", true, "False", false),
+            ("Axis[0].Request.JogPositive", "Axis.st_AxisD[0].bForwardOn", false, "True", true),
+            ("Axis[0].Request.JogPositive", "Axis.st_AxisD[0].bForwardOn", false, "False", false),
+            ("Axis[0].Positions[29].Run", "Axis.st_AxisD[0].abAbsOn[29]", false, "True", true),
+            ("Axis[0].RelativePositions[29].Run", "Axis.st_AxisD[0].abRelOn[29]", false, "True", true),
+            ("Axis[0].Positions[29].Speed", "Axis.st_AxisP[0].alrAbsVel[29]", 1d, "8", 8d),
+            ("CYL[0].Parameters.Retract.ArrivalDelay", "Cylinder.st_CylinderP[0].tRetTimeAt", 100, "120", 120),
+            ("CYL[0].Request.Retract", "Cylinder.st_CylinderD[0].bRetCmd", true, "False", false),
+            ("CYL[0].Request.Extend", "Cylinder.st_CylinderD[0].bExtCmd", false, "True", true),
+            ("CYL[0].Request.Extend", "Cylinder.st_CylinderD[0].bExtCmd", false, "False", false),
+            ("CYL[0].Request.Retract", "Cylinder.st_CylinderD[0].bRetCmd", true, "True", true),
+            ("CYL[0].ResetFault", "Cylinder.st_CylinderD[0].bReset", false, "True", true),
+            ("CYL[0].Parameters.SingleAct", "Cylinder.st_CylinderP[0].bSingleAct", false, "True", true),
+            ("CYL[0].Parameters.VirtualSensor", "Cylinder.st_CylinderP[0].bVirtualSensor", false, "True", true),
+            ("CYL[0].Parameters.Extend.SimulationTime", "Cylinder.st_CylinderP[0].tSimExtTime", 500, "650", 650),
+            ("CYL[0].Parameters.Retract.SimulationTime", "Cylinder.st_CylinderP[0].tSimRetTime", 500, "900", 900)
+        ];
+        var componentNodes = cases.DistinctBy(item => item.Member)
+            .ToDictionary(item => prefix + item.Member, item => item.Initial);
+        const string adjacent = prefix + "Axis.st_AxisD[0].abAbsOn[28]";
+        componentNodes.Add(adjacent, false);
+        Check(points["CYL[0].Parameters.Retract.ArrivalDelay"].DataType == PlcDataType.Int32,
+            "cylinder timing retains its native Int32 type and configured engineering range");
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        using var server = new LoopbackOpcUa(port, false, false, false, null, componentNodes);
+        await server.ConnectAsync();
+        await using var client = new OpcUaPlcClientFactory().Create(new OpcUaConnectionOptions
+        {
+            DeviceId = "PLC01",
+            EndpointUrl = server.Endpoint
+        });
+        await client.ConnectAsync();
+        foreach (var item in cases)
+        {
+            var binding = points[item.Key];
+            var address = (OpcUaBindingAddress)binding.Address;
+            Check(binding.Access.HasFlag(PlcAccess.Write) && address.NodeIdentifier == "s=" + prefix + item.Member &&
+                  address.ArrayIndex is null && address.ArrayColumn is null, item.Key + " resolves to the expected scalar");
+            var point = new PlcPoint(item.Key, item.Key, new OpcUaAddress(LoopbackOpcUa.AddressSpace,
+                address.NodeIdentifier, address.ArrayIndex, address.ArrayColumn), item.Expected.GetType());
+            var value = PlcWriteValueConverter.ConvertValue(binding, item.Input);
+            var written = await client.WriteAsync(new PlcWriteRequest(point, value));
+            var observed = (await client.ReadBatchAsync([point])).Results.Single();
+            Check(written.Success && observed.Success && Equals(observed.Value, item.Expected),
+                item.Key + " OPC UA write and readback");
+        }
+        var adjacentPoint = new PlcPoint("adjacent", "adjacent",
+            new OpcUaAddress(LoopbackOpcUa.AddressSpace, "s=" + adjacent), typeof(bool));
+        var adjacentRead = (await client.ReadBatchAsync([adjacentPoint])).Results.Single();
+        Check(adjacentRead.Success && adjacentRead.Value is false, "writing slot 29 leaves adjacent slot 28 untouched");
+        Check(server.Nodes.ParameterWrites().SequenceEqual(cases.Select(item => (prefix + item.Member, item.Expected))) &&
+              server.Nodes.WriteTrace().Rejected == 0, "the loopback server received only the expected scalar writes in order");
         return 0;
     }
 

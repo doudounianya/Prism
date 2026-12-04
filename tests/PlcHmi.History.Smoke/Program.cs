@@ -36,6 +36,8 @@ internal static partial class Program
         Console.OutputEncoding = Encoding.UTF8;
         if (args is ["inoproshop-v22", var workbookPath, var legacyWorkbookPath])
             return VerifyInoProShopV22(workbookPath, legacyWorkbookPath).GetAwaiter().GetResult();
+        if (args is ["inoproshop-v22-component-writes", var componentWorkbook])
+            return VerifyInoProShopV22ComponentWrites(componentWorkbook).GetAwaiter().GetResult();
         string root = AppContext.BaseDirectory;
         if (args is not [var mode] ||
             !(mode is "seed" or "read" or "opcua" or "parameters" or "mode-operations" || IsLifecycle(mode) || IsDesktopRollback(mode)) ||
