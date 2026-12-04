@@ -5,8 +5,8 @@
 | 项目 | 职责 |
 | --- | --- |
 | `Company.Shell` | 公共应用入口。PLC HMI 的窗口、主题、托盘、关闭流程和模块目录发现源码位于本应用的 `Company.PlcHmi.Shell` 目录 |
-| `Company.PlcHmi.Composition` | 数据库、PLC 后台、历史存储和运动驱动的 Prism 装配入口 |
-| `Company.PlcHmi.Startup` | 原初始化模块，编排启动、硬件关闭和界面准备 |
+| `Company.PlcHmi.Composition` | 平台服务、数据库、PLC 后台和历史存储的 Prism 装配入口 |
+| `Company.PlcHmi.Startup` | PLC 应用初始化模块，编排启动与界面准备 |
 | `Company.PlcHmi.Main` | 设备监控、模式控制、IO、参数、报警、生产数据及操作日志 |
 | `Company.PlcHmi.Persistence` | PLC 历史存储、查询和事务检查点 |
 | `Company.PlcHmi.Plc` | PLC 连接、采集、重连、写入及持久化相关服务 |
@@ -25,4 +25,4 @@
 
 PLC 存储契约在 `Company.PlcHmi.Shared/Persistence`，实现与原有 SQL 脚本在 `Company.PlcHmi.Persistence`；公共账户数据库接口在 `Framework/Company.Database/Accounts`。重构未执行现场数据库迁移。
 
-Shared、Plc 和 Persistence 均已移除桌面框架依赖。原 PlcHmiPlcModule、PlcHmiPersistenceModule 等类型移至 Composition，命名空间和模块名称保留。后台初始化扫描后台程序集，初始化时机和顺序保持不变。构建会将旧 Modules 目录中的七个历史装配副本迁至 RetiredModules，避免同名模块重复发现。
+Shared、Plc 和 Persistence 均已移除桌面框架依赖。原 PlcHmiPlcModule、PlcHmiPersistenceModule 等类型移至 Composition，命名空间和模块名称保留。后台初始化扫描后台程序集，初始化时机和顺序保持不变。构建会将旧 Modules 中的数据库、PLC 和持久化模块副本迁至 RetiredModules，并从 PLC HMI 输出清除旧运动卡产物。

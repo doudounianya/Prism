@@ -94,6 +94,8 @@ class ReleaseVerificationTests(unittest.TestCase):
         cases = [
             ("FlyScan", {"runtimes/win-x64/native/IMC_API_x64.dll": b"driver"}, None, "another product"),
             ("PlcHmi", {"Config/Database.local.json": b"{}"}, None, "database example"),
+            ("PlcHmi", {"Company.Hardware.ControlCard.None.dll": b"driver"}, None, "another product"),
+            ("PlcHmi", {"runtimes/win-x64/native/IMC_API_x64.dll": b"sdk"}, None, "another product"),
             ("PlcHmi", None, "Modules/Company.PlcHmi.Login.dll", "runtime Prism modules"),
         ]
         for app, extra, omit, message in cases:
@@ -101,6 +103,19 @@ class ReleaseVerificationTests(unittest.TestCase):
                 archive = make_package(self.root, app, extra=extra, omit=omit)
                 with self.assertRaisesRegex(ValueError, message):
                     verify_package(archive, app)
+
+    def test_trusted_plc_rollback_allows_only_the_previous_motion_files(self):
+        legacy = {"Company.Hardware.ControlCard.dll": b"old motion",
+                  "runtimes/win-x64/native/IMC_API_x64.dll": b"old sdk"}
+        archive = make_package(self.root, "PlcHmi", extra=legacy)
+        with self.assertRaisesRegex(ValueError, "another product"):
+            verify_package(archive, "PlcHmi")
+        self.assertEqual(verify_package(archive, "PlcHmi", allow_legacy_plc_motion=True)["file"], archive.name)
+
+        for unexpected in ("Company.FlyScan.Runtime.dll", "subdir/Company.Hardware.ControlCard.dll"):
+            archive = make_package(self.root, "PlcHmi", extra=legacy | {unexpected: b"unexpected"})
+            with self.assertRaisesRegex(ValueError, "another product"):
+                verify_package(archive, "PlcHmi", allow_legacy_plc_motion=True)
 
     def test_invalid_or_colliding_windows_paths(self):
         for member in ("../outside.dll", "config/flyscan.13axes.json", "runtimes/NUL.dll"):

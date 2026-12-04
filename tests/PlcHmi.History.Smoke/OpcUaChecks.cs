@@ -50,13 +50,16 @@ internal static partial class Program
             "the stop binding targets PLC01 b_Action[3]");
         if (verifyModeOperations)
         {
-            Check(writable.GetValueOrDefault("UnitMode[0].Request.Initialize") is
+            Check(writable.GetValueOrDefault("UnitMode[0].Request.Debug") is
+                    { Access: PlcAccess.Write, DataType: PlcDataType.Bool, WriteMode: "保持请求",
+                        Address: OpcUaBindingAddress { NodeIdentifier: stopAddress, ArrayIndex: 6 } } &&
+                writable.GetValueOrDefault("UnitMode[0].Request.Initialize") is
                     { Access: PlcAccess.Write, DataType: PlcDataType.Bool, WriteMode: "握手请求",
                         Address: OpcUaBindingAddress { NodeIdentifier: stopAddress, ArrayIndex: 7 } } &&
                 writable.GetValueOrDefault("UnitMode[0].Request.Maintenance") is
                     { Access: PlcAccess.Write, DataType: PlcDataType.Bool, WriteMode: "保持请求",
                         Address: OpcUaBindingAddress { NodeIdentifier: stopAddress, ArrayIndex: 8 } },
-                "initialization and maintenance have only their declared write aliases at b_Action[7] and b_Action[8]");
+                "debug, initialization and maintenance use their declared aliases at b_Action[6], b_Action[7] and b_Action[8]");
             writable.Remove("UnitMode[0].Request.Initialize");
             writable.Remove("UnitMode[0].Request.Maintenance");
             points = points.Where(point => point.LogicalId is not ("UnitMode[0].Request.Initialize" or "UnitMode[0].Request.Maintenance")).ToArray();

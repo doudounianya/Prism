@@ -7,11 +7,6 @@
   <ItemGroup>
     <PackageReference Include="Prism.DryIoc" Version="9.0.537" />
   </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="../../../Hardware/Company.Hardware.ControlCard/Company.Hardware.ControlCard.csproj" />
-    <ProjectReference Include="../../../Hardware/Company.Hardware.ControlCard.None/Company.Hardware.ControlCard.None.csproj" />
-    <ProjectReference Include="../../../Hardware/Company.Hardware.ControlCard.INOVANCE/Company.Hardware.ControlCard.INOVANCE.csproj" />
-  </ItemGroup>
   <PropertyGroup>
     <DeployPrismModule>true</DeployPrismModule>
   </PropertyGroup>

@@ -19,7 +19,6 @@ namespace Company.PlcHmi.Startup
     [Module(ModuleName = ModuleNames.PlcHmiStartupModule, OnDemand = true)]
     [ModuleDependency(ModuleNames.PlcHmiConfigurationModule)] //进入主界面前加载应用配置
     [ModuleDependency(ModuleNames.PlcHmiPlcModule)]
-    [ModuleDependency("MotionControllerModule")]
     public class PlcHmiStartupModule : IModule
     {
         /// <summary>扫描程序集并将 InitializeView 注册为可导航的启动准备页。</summary>

@@ -4,7 +4,7 @@
 
 ## 选择与初始化
 
-通过 IMotionControllerFactory.Get(MotionDriverKind) 选择 Simulation、Inovance，每种实现按枚举名注册为命名单例。枚举数值保留 Simulation=0、Inovance=2，已移除的编号1不复用，也不回退到其他驱动。公共模块名为 MotionControllerModule；模块注册及服务解析不打开设备。
+调用方可为 MotionControllerFactory 提供驱动解析函数，再通过 IMotionControllerFactory.Get(MotionDriverKind) 选择 Simulation 或 Inovance。枚举数值为 Simulation=0、Inovance=2。飞拍仿真由 SimulatedMachine 创建和释放仿真驱动。
 
 Initialize(MotionConfiguration) 直接接收配置并建立深快照。Enabled 默认 false，真实硬件还须 AllowNativeHardware=true，以及厂商协议确认选项。厂商 Options 同样在初始化时冻结，修改原配置须停止、关闭后重新初始化。
 
@@ -49,6 +49,6 @@ StartTrajectory 接收不可变轨迹段，MoveLinearPath 是全直线便捷入�
 
 现有 HMI 的 PLC 轴页面仍使用原 PLC 来源。应用层负责用户权限、手动调试、维护互锁和操作日志；控制卡层负责状态有效性及动作校验。PLC 通讯、报警保存、产能同步和采集周期保持原路径。
 
-完整解决方案 Debug/Release 构建会部署公共运动模块、仿真模块、汇川模块及原生依赖。SkipModuleDeployment=true 只编译不部署。单独发布 Shell 不代替 Modules 和 runtimes 的完整打包。外部旧插件需按公共层导航迁移后重新编译；离线检查不替代实际板卡时序、接线和精度验证。
+完整解决方案的 FlyScanDebug 和 FlyScanRelease 配置可构建运动控制项目。飞拍仿真发布包包含公共运动与仿真驱动。引用汇川驱动时，由该驱动项目把 SDK 复制到应用的 runtimes/win-x64/native 目录。
 
 十三轴示例与主从关系配置见 [可配置运动模型](MOTION_CONFIGURATION.md)。仿真已支持配置化主从跟随；汇川实际电子齿轮执行仍未开放，有启用同步关系时在 SDK 调用前拒绝初始化。

@@ -11,7 +11,4 @@
   <ItemGroup>
     <Content Include="dll\IMC_API_x64.dll" Link="runtimes\win-x64\native\IMC_API_x64.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <PropertyGroup>
-    <PrismNativeLibrary>dll\IMC_API_x64.dll</PrismNativeLibrary>
-  </PropertyGroup>
 </Project>

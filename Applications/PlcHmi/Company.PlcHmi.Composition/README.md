@@ -1,13 +1,8 @@
 # PLC HMI 应用装配
 
-这是 PLC HMI 选择具体实现的位置，允许引用后台库、数据库适配器和所需运动驱动。后台库不引用此项目。
+- `DatabaseSqlSugarModule` 注册数据库配置、会话及账户仓储。
+- `PlcHmiPersistenceModule` 注册报警、产能及操作日志存储。
+- `PlcHmiPlcModule` 注册 PLC 通讯、采集及写入服务，初始化由启动流程协调。
+- `PlcHmiPlatformModule` 注册公共账户服务及 PLC HMI 的权限、凭据策略。
 
-七个 IModule 使用原来的类名、命名空间、模块名称、依赖关系及按需加载设置，便于现有 Shell 的 DirectoryModuleCatalog 继续发现：
-
-- DatabaseSqlSugarModule：数据库配置、会话及账户仓储。
-- PlcHmiPersistenceModule：报警/产能仓储和历史事务。
-- PlcHmiPlcModule：扫描 Company.PlcHmi.Plc 中的服务并按原时机初始化。
-- MotionControllerModule：同一个运动工厂单例，注入 Prism 命名解析函数。
-- NoneControlCardModule、INOVANCEControlCardModule：仅注册仿真与汇川命名驱动。
-
-扫描注册和工厂解析均不等于连接硬件。真实连接仍由已有启动流程及显式配置触发。其它软件应建立自己的装配入口，按实际机型选择驱动。
+宿主通过 Prism 的 `DirectoryModuleCatalog` 发现装配模块。飞拍仿真在自己的 `App` 中注册 `SimulatedMachine`，由该实例创建和释放仿真运动卡。

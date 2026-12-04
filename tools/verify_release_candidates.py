@@ -55,7 +55,7 @@ def valid_member(name):
     )
 
 
-def verify_package(archive, application):
+def verify_package(archive, application, *, allow_legacy_plc_motion=False):
     with archive.open("rb") as stream, ZipFile(stream) as bundle:
         names = bundle.namelist()
         if not all(valid_member(name) for name in names) or len({name.casefold() for name in names}) != len(names):
@@ -72,7 +72,7 @@ def verify_package(archive, application):
             with bundle.open(name) as member:
                 if hashlib.file_digest(member, "sha256").hexdigest() != expected:
                     raise ValueError(f"SHA-256 mismatch: {name}")
-        check_inventory(application, set(files), bundle.read)
+        check_inventory(application, set(files), bundle.read, allow_legacy_plc_motion=allow_legacy_plc_motion)
         stream.seek(0)
         details = {"file": archive.name, "files": len(files), "sha256": hashlib.file_digest(stream, "sha256").hexdigest(),
                    "sharedUiSha256": files["Company.Hmi.Presentation.dll"]}

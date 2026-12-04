@@ -1,6 +1,7 @@
 """Isolated databases, workbooks and installs for packaged PLC HMI checks."""
 
 from contextlib import contextmanager
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -298,7 +299,8 @@ def run_desktop(source, work, evidence, env, mysql_bin, candidate, verify_packag
     phases = ((probe, candidate),) if baseline is None else (("baseline", baseline), ("candidate", candidate), ("rollback", baseline))
     for name, archive in phases:
         destination = work / name
-        installations[name] = destination, prepare_install(archive, destination, work, binaries, verify_package,
+        verify = partial(verify_package, allow_legacy_plc_motion=True) if name in ("baseline", "rollback") else verify_package
+        installations[name] = destination, prepare_install(archive, destination, work, binaries, verify,
                                                             application="PlcHmi", probe=PROBE)
     if baseline is not None and installations["baseline"][1] != installations["rollback"][1]:
         raise ValueError("The baseline ZIP changed before the rollback copy was made.")

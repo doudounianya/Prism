@@ -13,7 +13,7 @@
 | PLC 应用契约 | Company.PlcHmi.Shared | 平台公共契约 |
 | PLC 后台 | Company.PlcHmi.Plc、Company.PlcHmi.Persistence | 应用契约、基础设施、设备能力或存储适配 |
 | 应用界面 | Main、Login、Menu、Configuration、Startup | 桌面适配、应用契约、相应应用服务 |
-| 应用装配 | Company.PlcHmi.Composition | 桌面注册工具、后台实现、数据库及所需硬件驱动 |
+| PLC HMI 装配 | Company.PlcHmi.Composition | 桌面注册工具、PLC 后台、持久化、数据库及平台服务 |
 | 宿主 | Company.Shell | WPF 入口与构建时产品选择。每个产物只引用选中产品的应用项目 |
 
 依赖方向由引用决定。基础层不得引用 Hardware 或 Applications；Hardware 不得引用 Applications 或 Company.Shell；应用项目不得反向引用 Company.Shell；共享契约不得引用应用实现；后台项目不得经直接或间接引用获得 WPF/桌面项目。
@@ -28,17 +28,17 @@ Company.Desktop 承载对话框、语言资源操作、PrismProvider、服务注
 
 ## 后台与装配
 
-数据库、PLC 和运动库中原有 IModule 已移至 Company.PlcHmi.Composition，另有 PlcHmiPlatformModule 装配公共平台服务与 HMI 策略。PLC 注册仍扫描真实后台程序集，不能扫描装配程序集冒充后台注册。Composition 由同一个 DirectoryModuleCatalog 发现，其中包含八个 IModule；另五个界面模块仍独立部署。CoreModule 由 Shell 显式加入目录。
+Company.PlcHmi.Composition 包含数据库、PLC 后台、持久化、公共平台服务四个 Prism 模块。PLC 注册扫描真实后台程序集。宿主通过 DirectoryModuleCatalog 发现装配程序集和五个独立界面模块，并显式加入 CoreModule。
 
-MotionControllerFactory 接收解析函数，保持每个驱动单例、延迟创建、仅关闭已解析驱动的行为。Prism 命名注册由 Composition 提供；驱动库不认识容器。SDK、运动单位、轴占用、轨迹完成判断及异常处理均保留原实现。各驱动仍限定 Windows，但不引用 WindowsDesktop。
+运动控制库在 Hardware 下。飞拍仿真入口注册 SimulatedMachine，由它创建和释放仿真运动卡。MotionControllerFactory 可由使用方提供解析函数，在消费方按驱动复用实例。
 
-现场 Modules 必须同步更新，旧数据库/PLC/运动模块 DLL 不能与新装配模块并存。正常重新编译已有旧输出时，构建会移除这些明确列出的旧模块副本；后台 DLL 在宿主根目录提供给装配模块使用。
+重新编译 PLC HMI 时，构建会迁出旧 Modules 中的数据库、PLC 和持久化模块副本，并清理 PLC HMI 输出中的旧运动卡驱动与 SDK。PLC HMI 发布包按同一边界检查文件。
 
 ## 本轮保留的应用边界
 
 PLC 的采集、重连、权限联锁、维护锁、报警和产能处理仍位于原应用。账户、会话、角色授权和登录偏好实现已提取至 Company.Platform.Services；PLC 条件通过应用策略注入。未新增工作流引擎或高级运动功能，密码摘要和数据库结构保持兼容。
 
-操作请求和后台生命周期已统一：Company.Core.Runtime 提供无界面协调器；应用各服务在模块加载阶段登记启动与退出步骤。IPlcWriteService 的原便捷 API 统一委托 ExecuteAsync，由 PlcOperationPolicy 在入队及真正发送前复核权限、模式和原连接。退出先关新操作入口，处理本入口持有的原按住/调试请求，再停止 PLC、历史保存及可选运动卡。详见 [LifecycleOperations.md](LifecycleOperations.md)。
+操作请求和后台生命周期已统一：Company.Core.Runtime 提供无界面协调器；应用各服务在模块加载阶段登记启动与退出步骤。IPlcWriteService 的原便捷 API 统一委托 ExecuteAsync，由 PlcOperationPolicy 在入队及真正发送前复核权限、模式和原连接。退出先关新操作入口，处理本入口持有的原按住/调试请求，再收尾历史保存与 PLC 通讯。详见 [LifecycleOperations.md](LifecycleOperations.md)。
 
 现有 PrismProvider 静态入口仅留在桌面层，供已有界面兼容使用；新后台代码通过构造参数接收依赖。现有事件语义保留。
 
@@ -52,4 +52,4 @@ dotnet build PrismFramework.sln -c FlyScanDebug -m:1
 dotnet run --project tests/Headless.Smoke/Headless.Smoke.csproj
 ```
 
-Directory.Build.props/targets 在编译时阻止后台项目启用 WPF/WinForms 或引用桌面包/装配项目。架构脚本进一步检查项目引用闭包、反向依赖和循环；Headless.Smoke 在普通控制台中验证仿真运动、工厂生命周期及配置兼容，不加载 WPF 和厂商 SDK。更完整的本轮回归结果见 LayeringReport.md。
+Directory.Build.props/targets 在编译时阻止后台项目启用 WPF/WinForms 或引用桌面包/装配项目。架构脚本进一步检查项目引用闭包、反向依赖、循环及 PLC HMI 的运动卡依赖；Headless.Smoke 在普通控制台中验证仿真运动、工厂生命周期及配置兼容，不加载 WPF 和厂商 SDK。更完整的本轮回归结果见 LayeringReport.md。

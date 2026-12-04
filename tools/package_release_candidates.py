@@ -19,9 +19,17 @@ PLC_MODULES = {f"Company.PlcHmi.{name}.dll" for name in (
     "Composition", "Configuration", "Login", "Main", "Menu", "Startup",
 )}
 SIMULATION_CONFIG = {"Config/FlyScan.13Axes.json", "Config/FlyScan.DemoRecipe.json"}
+# Earlier PLC packages contained these four motion dependencies.
+# Explicit rollback baselines still need to replay their original binaries.
+LEGACY_PLC_MOTION = frozenset(name.casefold() for name in (
+    "Company.Hardware.ControlCard.dll",
+    "Company.Hardware.ControlCard.None.dll",
+    "Company.Hardware.ControlCard.INOVANCE.dll",
+    "runtimes/win-x64/native/IMC_API_x64.dll",
+))
 
 
-def check_inventory(app, files, read_file):
+def check_inventory(app, files, read_file, *, allow_legacy_plc_motion=False):
     if app not in CANDIDATES:
         raise ValueError(f"Unknown application: {app}")
     shell = f"Company.{app}.Shell"
@@ -33,7 +41,7 @@ def check_inventory(app, files, read_file):
         required.update({"NLog.config", "Config/Database.example.json"})
         if modules != {f"Modules/{name}" for name in PLC_MODULES} or config != {"Config/Database.example.json"}:
             raise ValueError("PLC HMI must contain exactly the runtime Prism modules and the database example.")
-        foreign = ("Company.FlyScan.",)
+        foreign = ("Company.FlyScan.", "Company.Hardware.ControlCard", "IMC_API")
     else:
         required.add("Company.Hardware.ControlCard.None.dll")
         if modules or config != SIMULATION_CONFIG:
@@ -45,8 +53,11 @@ def check_inventory(app, files, read_file):
     if required - files:
         raise ValueError(f"Missing {app} files: {', '.join(sorted(required - files))}")
     foreign_prefixes = tuple(prefix.casefold() for prefix in foreign)
-    if any(Path(name).name.casefold().startswith(foreign_prefixes) for name in files):
-        raise ValueError(f"The {app} payload contains another product's components.")
+    legacy = LEGACY_PLC_MOTION if app == "PlcHmi" and allow_legacy_plc_motion else frozenset()
+    unexpected = sorted(name for name in files
+                        if Path(name).name.casefold().startswith(foreign_prefixes) and name.casefold() not in legacy)
+    if unexpected:
+        raise ValueError(f"The {app} payload contains another product's components: {', '.join(unexpected)}.")
 
 
 def package(app, name, publish, output, source, source_inputs):

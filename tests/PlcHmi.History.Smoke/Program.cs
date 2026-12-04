@@ -75,10 +75,13 @@ internal static partial class Program
             ? new LoopbackOpcUa(secondPort, false, false, false,
                 new SharedIoFixture(sample.DiBefore.Select(value => !value).ToArray(), sample.DoBefore.Select(value => !value).ToArray(),
                     sample.DiAfter.Select(value => !value).ToArray(), sample.DoAfter.Select(value => !value).ToArray())) : null;
+        // Older packages can have dependencies absent from the current probe's manifest.
+        var packagedDependencies = new AssemblyDependencyResolver(Path.Combine(root, "Company.PlcHmi.Shell.dll"));
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
-            var path = Path.Combine(root, "Modules", name.Name + ".dll");
-            return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
+            var module = Path.Combine(root, "Modules", name.Name + ".dll");
+            var path = File.Exists(module) ? module : packagedDependencies.ResolveAssemblyToPath(name);
+            return path is null ? null : context.LoadFromAssemblyPath(path);
         };
 
         if (mode is "opcua" or "parameters" or "mode-operations" or "lifecycle")

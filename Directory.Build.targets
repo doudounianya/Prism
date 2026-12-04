@@ -11,15 +11,19 @@
     <Error Condition="'@(_ForbiddenDesktopProject)' != ''" Text="后台库 $(MSBuildProjectName) 反向引用了桌面装配项目：@(_ForbiddenDesktopProject)。" />
   </Target>
 
-  <!-- 从旧输出升级时，仅迁走六个已经取消 IModule 的程序集副本。
-       后台程序集在宿主根目录继续存在；保留副本便于恢复，避免重复发现同名模块。 -->
+  <!-- 兼容 PLC HMI 的旧输出目录。后台模块移出扫描目录，运动卡产物从 PLC 宿主输出移除。 -->
   <Target Name="RetireLegacyModuleCopies" BeforeTargets="Build" Condition="'$(IsPlcHmiHost)' == 'true' And '$(SkipModuleDeployment)' != 'true'">
     <ItemGroup>
-      <_LegacyModuleCopy Include="$(TargetDir)Modules\Company.Database.SqlSugar.dll;$(TargetDir)Modules\Company.PlcHmi.Plc.dll;$(TargetDir)Modules\Company.PlcHmi.Persistence.dll;$(TargetDir)Modules\Company.Hardware.ControlCard.dll;$(TargetDir)Modules\Company.Hardware.ControlCard.None.dll;$(TargetDir)Modules\Company.Hardware.ControlCard.INOVANCE.dll" />
+      <_LegacyModuleCopy Include="$(TargetDir)Modules\Company.Database.SqlSugar.dll;$(TargetDir)Modules\Company.PlcHmi.Plc.dll;$(TargetDir)Modules\Company.PlcHmi.Persistence.dll" />
       <_ExistingLegacyModuleCopy Include="@(_LegacyModuleCopy)" Condition="Exists('%(_LegacyModuleCopy.Identity)')" />
+      <_RetiredPlcMotionFile Include="$(TargetDir)Company.Hardware.ControlCard*.dll;$(TargetDir)Company.Hardware.ControlCard*.pdb;$(TargetDir)Company.Hardware.ControlCard*.deps.json" />
+      <_RetiredPlcMotionFile Include="$(TargetDir)Modules\Company.Hardware.ControlCard*.dll;$(TargetDir)Modules\Company.Hardware.ControlCard*.pdb;$(TargetDir)Modules\Company.Hardware.ControlCard*.deps.json" />
+      <_RetiredPlcMotionFile Include="$(TargetDir)RetiredModules\Company.Hardware.ControlCard*.dll;$(TargetDir)RetiredModules\Company.Hardware.ControlCard*.pdb;$(TargetDir)RetiredModules\Company.Hardware.ControlCard*.deps.json" />
+      <_RetiredPlcMotionFile Include="$(TargetDir)IMC_API_x64.dll;$(TargetDir)IMC_API_x86.dll;$(TargetDir)runtimes\win-x64\native\IMC_API_x64.dll;$(TargetDir)runtimes\win-x86\native\IMC_API_x86.dll" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)RetiredModules" Condition="'@(_ExistingLegacyModuleCopy)' != ''" />
     <Move SourceFiles="@(_ExistingLegacyModuleCopy)" DestinationFolder="$(TargetDir)RetiredModules" Condition="'@(_ExistingLegacyModuleCopy)' != ''" />
+    <Delete Files="@(_RetiredPlcMotionFile)" />
   </Target>
 
   <!-- 模块部署目标由宿主选择；后续应用可通过全局属性 PrismModuleOutputRoot 指定自己的输出目录。 -->
@@ -30,8 +34,6 @@
     </PropertyGroup>
     <MakeDir Directories="$(_PrismModuleOutputRoot)Modules" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(_PrismModuleOutputRoot)Modules" SkipUnchangedFiles="true" />
-    <MakeDir Directories="$(_PrismModuleOutputRoot)runtimes\win-x64\native" Condition="'$(PrismNativeLibrary)' != ''" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\$(PrismNativeLibrary)" DestinationFolder="$(_PrismModuleOutputRoot)runtimes\win-x64\native" SkipUnchangedFiles="true" Condition="'$(PrismNativeLibrary)' != ''" />
   </Target>
 
   <!-- 首次构建恢复对应配置的迁移快照；已经存在的现场文件绝不覆盖。 -->

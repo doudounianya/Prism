@@ -37,7 +37,7 @@ dotnet build .\Applications\PlcHmi\PlcHmi.sln -c Release -m:1
 
 ## 模块与本机配置
 
-模块通过原 Prism 目录发现机制加载。根目录 `Directory.Build.targets` 负责把标记了 `DeployPrismModule` 的项目部署到宿主的 `Modules`，原生库放到 `runtimes/win-x64/native`。构建验证可使用 `-p:SkipModuleDeployment=true`；未来其他应用可以通过 `PrismModuleOutputRoot` 指定自己的模块目录。
+PLC HMI 模块通过 Prism 目录发现机制加载。根目录 `Directory.Build.targets` 负责把标有 `DeployPrismModule` 的项目部署到宿主的 `Modules`。构建验证可使用 `-p:SkipModuleDeployment=true`；未来其他应用可以通过 `PrismModuleOutputRoot` 指定自己的模块目录。
 
 PLC HMI 可从本机的 `Applications/PlcHmi/ConfigurationProfiles` 为相应的 Debug 或 Release 输出目录补齐缺失文件。已有输出配置会保留。仓库中的 PLC 模板默认停用设备，连接端点指向本机回环。现场使用时，按实际构建配置准备设备绑定和私有数据库配置。本机配置目录由 `.gitignore` 管理。
 
@@ -49,7 +49,7 @@ PLC HMI 可从本机的 `Applications/PlcHmi/ConfigurationProfiles` 为相应的
 
 数据库已按公共账户与 PLC 历史业务拆分；新增 `Applications/PlcHmi/Company.PlcHmi.Persistence` 模块，连接值保存在宿主的 `Config/Database.local.json`。
 
-分层调整后，后台和硬件模块的 Prism 注册入口集中在 `Company.PlcHmi.Composition`；存储与 PLC 后台库保留实际实现。分层约定与校验命令见 [Architecture.md](Architecture.md)。原模块名称、配置键、权限与控制流程继续兼容。
+PLC 后台、持久化、数据库和平台服务的 Prism 注册入口位于 `Company.PlcHmi.Composition`。飞拍仿真自行装配和释放运动卡。分层约定与校验命令见 [Architecture.md](Architecture.md)。原模块名称、配置键、权限与控制流程继续兼容。
 
 操作请求入口与启动/退出编排见 [LifecycleOperations.md](LifecycleOperations.md)。新增离线回归：`dotnet run --project tests/Runtime.Smoke/Runtime.Smoke.csproj`，仅使用替身通讯客户端，不连接现场设备。
 

@@ -18,6 +18,12 @@ for area in ('Framework', 'Hardware', 'Applications', 'Company.Shell'):
         projects[path.resolve()] = dict(
             name=path.stem, path=path.relative_to(root).as_posix(),
             references=[(path.parent / e.attrib['Include'].replace('\\','/')).resolve() for e in xml.iter('ProjectReference')],
+            plc_shell_references=[
+                (path.parent / e.attrib['Include'].replace('\\','/')).resolve()
+                for group in xml.findall('ItemGroup')
+                if group.get('Condition') != "'$(CompanyProduct)' == 'FlyScan'"
+                for e in group.findall('ProjectReference')
+            ] if path.stem == 'Company.Shell' else [],
             packages=[e.attrib['Include'] for e in xml.iter('PackageReference')],
             wpf=any(e.text == 'true' for e in xml.iter('UseWPF')),
             desktop=any('WindowsDesktop' in e.get('Include','') for e in xml.iter('FrameworkReference')))
@@ -68,12 +74,25 @@ for path, p in projects.items():
             dependency_application = q['path'].split('/')[:2]
             if dependency_application[0] == 'Applications' and dependency_application != application:
                 errors.append(f"产品跨应用依赖：{p['name']} -> {q['name']}")
+    if p['path'].startswith('Applications/PlcHmi/'):
+        plc_dependencies = closure(path) - {path}
+    elif p['name'] == 'Company.Shell':
+        plc_dependencies = set().union(*(closure(ref) for ref in p['plc_shell_references'] if ref in projects))
+    else:
+        plc_dependencies = set()
+    for dep in plc_dependencies:
+        q = projects[dep]
+        if q['name'].startswith('Company.Hardware.ControlCard') or q['path'].startswith('Applications/FlyScan/'):
+            errors.append(f"PLC HMI 依赖飞拍或运动控制卡：{p['name']} -> {q['name']}")
     if p['name'] in backend:
         for dep in closure(path):
             q = projects[dep]
             forbidden = [x for x in q['packages'] if x.startswith(('Prism.Wpf','Prism.DryIoc','ReactiveUI','MahApps.'))]
             if q['wpf'] or q['desktop'] or q['name'] in ('Company.Desktop','Company.UI','Company.Hmi.Presentation') or forbidden:
                 errors.append(f"后台库传递依赖桌面：{p['name']} -> {q['name']}")
+
+if "Company.Hardware.ControlCard" in (root / "Applications/PlcHmi/PlcHmi.sln").read_text(encoding="utf-8-sig"):
+    errors.append("PLC HMI 专用解决方案包含运动控制卡项目。")
 
 report = dict(passed=not errors, projectCount=len(projects), headlessProjects=sorted(backend), errors=errors,
               projects=[dict(name=p['name'],path=p['path'],references=[projects[r]['name'] for r in p['references'] if r in projects]) for p in projects.values()])

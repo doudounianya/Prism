@@ -36,7 +36,9 @@
 ## 调用示例：只使用离线仿真
 
 ```csharp
-var factory = container.Resolve<IMotionControllerFactory>();
+using var factory = new MotionControllerFactory(kind => kind == MotionDriverKind.Simulation
+    ? new Company.Hardware.ControlCard.None.NoneControlCard()
+    : throw new NotSupportedException($"当前示例仅配置仿真驱动，收到 {kind}"));
 IMotionController controller = factory.Get(MotionDriverKind.Simulation);
 var configuration = new MotionConfiguration
 {
@@ -56,7 +58,7 @@ if (controller.Initialize(configuration))
 
 初始化直接接收配置，不再需要配置提供器、OnChanged 事件或能力接口转换。原配置随后改变不影响当前会话；换配置须停止、关闭后重新初始化。
 
-运动库和厂商驱动不引用 Core、Prism、WPF 或 ReactiveUI。公共运动、仿真和汇川三个模块入口位于应用的 `Company.PlcHmi.Composition/Motion`。工厂接收 `Func<MotionDriverKind, IMotionController>`，由应用提供命名解析函数，脱离 Prism 的控制台也可以直接使用。SDK 调用与公共运动校验保持原实现。
+运动库和厂商驱动是后台库。飞拍的 `SimulatedMachine` 直接管理仿真驱动。工厂接收 `Func<MotionDriverKind, IMotionController>`，供其他需要选择驱动的宿主或控制台使用。
 
 MoveAbsolute、MoveRelative、HomeAxis 等返回请求是否接受；完成须另读有效反馈。TryStop 保留停止请求结果，确认停稳仍须读取状态。取消等待不自动停止运动。
 
