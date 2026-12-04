@@ -18,6 +18,54 @@
 
 依赖方向由引用决定。基础层不得引用 Hardware 或 Applications；Hardware 不得引用 Applications 或 Company.Shell；应用项目不得反向引用 Company.Shell；共享契约不得引用应用实现；后台项目不得经直接或间接引用获得 WPF/桌面项目。
 
+## PLC HMI 与 FlyScan 的控制分层
+
+两种产品共用工作台样式和设备操作页面。公共页面用逻辑名称展示设备状态，并把操作意图交给当前产品。PLC HMI 通过 PLC 通讯读写，FlyScan 由上位机协调设备并调用运动控制卡。两个产品由 `Company.Shell` 根据产品配置装配和构建。
+
+| 层 | 归属 | 职责 |
+| --- | --- | --- |
+| 公共界面 | `Framework/Company.Hmi.Presentation` | 设备监控、模式图、IO 监控、轴参数、气缸参数等页面。负责显示、输入、这一页的交互状态和错误提示。 |
+| 页面契约 | `Framework/Company.Hmi.Contracts` | 定义视图所需的反馈、可操作状态和操作入口。现有 `IModeControlPage`、`IAxisParameterPage`、`ICylinderParameterPage`、`IIoMonitor` 对应四类页面。 |
+| 产品页面适配 | `Applications/PlcHmi` 和 `Applications/FlyScan` | 实现页面契约。把选中的设备、轴、气缸和页面请求转换为产品服务使用的逻辑对象。把服务反馈转换为界面绑定数据。 |
+| 产品运行与业务 | `Company.PlcHmi.Plc` 及 PLC HMI 应用服务、`Company.FlyScan.Runtime` | PLC HMI 管理点表、采集、重连、写入握手和权限，设备动作时序由 PLC 执行。FlyScan 管理控制卡会话、逻辑轴、IO、气缸功能块和设备状态，由 C# 编排示教、配方、机器人、视觉和扫描。 |
+| 硬件能力与驱动 | `Hardware/Company.Hardware.PLC.*`、`Hardware/Company.Hardware.ControlCard.*` | 提供通讯、会话、快照和硬件操作。运动库通过 `IMotionController` 提供单轴、坐标、轨迹和数字 IO。专用能力按驱动实现和验证状态开放。 |
+
+项目依赖上，公共界面引用页面契约，两个产品分别实现契约并引用各自的设备接口。运行时由产品装配选择实现。公共页面只通过适配器发起操作，产品服务在执行前重新检查账户权限、设备模式、反馈有效性和资源占用。
+
+```text
+公共页面 → 页面契约 ← 产品页面适配
+                         ├─ PLC HMI → PLC 应用服务 → OPC UA → PLC 程序
+                         └─ FlyScan → 上位机设备服务 → 运动控制接口 → 仿真或厂商驱动
+```
+
+相关入口见[页面操作契约](Framework/Company.Hmi.Contracts/ControlPages.cs)、[只读 IO 契约](Framework/Company.Hmi.Contracts/IoMonitor.cs)和[运动控制器接口](Hardware/Company.Hardware.ControlCard/Contracts/IMotionController.cs)。
+
+### FlyScan 控制卡准备和设备初始化
+
+1. **启动控制卡会话。** FlyScan 读取设备配置，选择驱动，核对卡、总线和轴组映射，调用驱动开卡。需要下载控制卡配置或下发系统参数时，由对应厂商驱动执行和报告结果。上位机根据驱动结果及首次有效的轴和 IO 反馈判断设备层是否就绪。
+2. **执行设备初始化。** 操作员从公共模式页发起初始化。PLC HMI 按既有握手向 PLC 提出请求。FlyScan 在上位机运行设备初始化流程，按产品配置完成回原点、必要的机构检查和就绪确认。工作台可分别显示「控制卡就绪」和「设备初始化完成」。
+3. **管理运行与退出。** FlyScan 设备服务负责后台采集、手动请求与自动时序的协调、断线处置和退出收尾。界面消费反馈快照。停止和资源释放由设备服务根据有效反馈确认，重连后从新会话重新检查状态。
+
+当前 FlyScan 构建使用 `SimulatedMachine` 创建并释放仿真控制卡，模式、轴和 IO 公共页已有仿真适配。首台飞拍的气缸页显示点位待配置。实卡装配、机型的配置下载和气缸功能块按本节边界接入，并各自验证。 [仿真设备](Applications/FlyScan/Company.FlyScan.Runtime/SimulatedMachine.cs) · [仿真气缸页](Applications/FlyScan/Company.FlyScan.Runtime/SimulatedCylinderPage.cs)
+
+### 轴回原点
+
+公共轴参数页使用 `IAxisParameterPage` 提交回原点请求。PLC HMI 根据逻辑轴查点表，写入回原点请求，随后读取 PLC 的回原点完成反馈。FlyScan 根据逻辑轴找到控制卡上的轴，经设备服务调用 `IMotionController.HomeAxis`，随后通过轴状态读取回原点结果。
+
+两个适配器都根据有效反馈发布命令接受、执行中、完成、失败或反馈未知。收到写入回执或运动卡接受指令时记录请求结果，回原点完成以独立反馈确认。通讯中断或反馈过期时，界面显示未知，后台根据当前会话和设备状态决定后续处置。
+
+### IO 和气缸
+
+- **IO 监控。** `IIoMonitor` 为两种产品提供 DI、DO、数据质量和更新时间。PLC HMI 读取 PLC 点表，FlyScan 读取控制卡快照。
+- **输出控制。** FlyScan 通过设备服务执行允许手动操作的 DO。服务校验模式、权限、点位配置和占用。由气缸功能块或自动时序持有的输出，通过对应设备的操作入口请求。
+- **气缸控制。** 公共气缸页通过 `ICylinderParameterPage` 发出伸出、缩回、复位等请求。PLC HMI 写入 PLC 气缸请求并读取 PLC 功能块的状态。FlyScan 气缸功能块在上位机处理互锁、方向输出、到位反馈、超时、单作用和虚拟传感器，再通过控制卡驱动访问 IO。页面可同时显示原始输入、到位结果和到位来源。
+
+### 飞拍时序的接入点
+
+飞拍自动流程调用同一套 FlyScan 设备服务，并按任务占用轴、轴组及 IO。机器人到位、视觉 Ready、示教配方和异常恢复由飞拍应用协调。连续插补及位置比较的执行由具备相应能力的控制器完成。页面通过进度和反馈观察流程，机型扩展可在 FlyScan 中添加专用页面或步骤。
+
+离线验证从仿真环境检查页面反馈、手动调试权限、单轴和 IO，再覆盖气缸方向互锁、到位和超时。产品回归包括 PLC HMI 回环、FlyScan 仿真和两份独立发布包。实卡的配置下载、接线和动作反馈在现场验收。
+
 ## Company.Core 与 Company.Desktop
 
 Company.Core 保留配置、缓存、JSON/文件工具、基础模型、语言契约以及无容器依赖的服务标记元数据，目标为 net8.0。
