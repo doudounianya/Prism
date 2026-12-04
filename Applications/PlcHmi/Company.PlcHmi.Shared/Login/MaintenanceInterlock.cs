@@ -132,7 +132,7 @@ public static class MaintenanceInterlock
                 return;
             }
             bool release = value.Equals("False", StringComparison.OrdinalIgnoreCase) &&
-                (logicalId is "UnitMode[0].Action[3]" or "UnitMode[0].Request.Initialize" or "UnitMode[0].Request.Debug" || logicalId.EndsWith(".Request.JogPositive", StringComparison.Ordinal) || logicalId.EndsWith(".Request.JogNegative", StringComparison.Ordinal) || logicalId.EndsWith(".Request.ResetFault", StringComparison.Ordinal));
+                (logicalId is "UnitMode[0].Action[3]" or "UnitMode[0].Request.Stop" or "UnitMode[0].Request.Initialize" or "UnitMode[0].Request.Debug" || logicalId.EndsWith(".Request.JogPositive", StringComparison.Ordinal) || logicalId.EndsWith(".Request.JogNegative", StringComparison.Ordinal) || logicalId.EndsWith(".Request.ResetFault", StringComparison.Ordinal));
             if (Blocked && !release) throw new InvalidOperationException("维护锁定期间禁止设备操作和参数写入，请由全部人员分别解锁并等待 PLC 确认退出。");
         }
     }

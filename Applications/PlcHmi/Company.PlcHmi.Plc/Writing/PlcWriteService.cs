@@ -102,7 +102,8 @@ public sealed class PlcWriteService(IPlcBindingConfigProvider configuration, IPl
                     if (binding.WriteMode is not ("参数暂存" or "握手请求" or "保持请求" or "请求参数"))
                         throw new ArgumentException("写入方式未确认，不能发送。");
                     var point = new PlcPoint(binding.LogicalId, binding.LogicalId,
-                        new OpcUaAddress(address.NamespaceUri, address.NodeIdentifier, address.ArrayIndex), PlcValueMapper.ClrType(binding.DataType));
+                        new OpcUaAddress(address.NamespaceUri, address.NodeIdentifier, address.ArrayIndex, address.ArrayColumn),
+                        PlcValueMapper.ClrType(binding.DataType));
                     batch.Add(new(request, binding, new(point, PlcWriteValueConverter.ConvertValue(binding, request.EngineeringValue))));
                 }
                 prepared.Add(batch);
@@ -172,7 +173,21 @@ public sealed class PlcWriteService(IPlcBindingConfigProvider configuration, IPl
     internal static bool IsModeCommand(PlcVariableBinding binding)
     {
         if (binding.Category != "设备状态" || binding.ComponentId != "UnitMode[0]" || binding.DataType != PlcDataType.Bool ||
-            binding.Address is not OpcUaBindingAddress address || !address.NodeIdentifier.EndsWith(".System.st_UnitMode[0].b_Action", StringComparison.Ordinal)) return false;
+            binding.Address is not OpcUaBindingAddress address || address.ArrayColumn is not null) return false;
+        if (address.ArrayIndex is null)
+        {
+            var member = (binding.LogicalId, binding.WriteMode) switch
+            {
+                ("UnitMode[0].Request.Stop", "握手请求") => "bStop",
+                ("UnitMode[0].Request.Debug", "保持请求") => "bDebug",
+                ("UnitMode[0].Request.Initialize", "握手请求") => "bInit",
+                ("UnitMode[0].Request.Maintenance", "保持请求") => "bMaintenance",
+                _ => null
+            };
+            return member is not null &&
+                address.NodeIdentifier.EndsWith(".Application.Unit.st_HmiRequest." + member, StringComparison.Ordinal);
+        }
+        if (!address.NodeIdentifier.EndsWith(".System.st_UnitMode[0].b_Action", StringComparison.Ordinal)) return false;
         return (binding.LogicalId, address.ArrayIndex, binding.WriteMode) is
             ("UnitMode[0].Action[3]", 3, "握手请求") or
             ("UnitMode[0].Request.Debug", 6, "保持请求") or

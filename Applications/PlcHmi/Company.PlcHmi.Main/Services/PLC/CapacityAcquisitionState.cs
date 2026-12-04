@@ -86,11 +86,17 @@ public sealed class CapacityAcquisitionState(CapacityBindingResolver resolver, C
             (current.Shift.StartUtc != previous.Shift.StartUtc || current.Hour.StartUtc - previous.Hour.StartUtc != TimeSpan.FromHours(1)))
         { state.FullRequired = true; return plan.Fields.Keys.ToArray(); }
         var fields = new HashSet<string>(StringComparer.Ordinal) { current.Prefix + ".Quantity" };
+        if (plan.ParallelArrays)
+            fields.Add(CapacityBindingResolver.Shift(current.Shift.Slot) + ".Start");
         var settling = Unsettled(state, now.UtcDateTime).ToArray();
         if (current.Hour.StartUtc != previous.Hour.StartUtc || settling.Length > 0)
             foreach (var target in settling.Append(current))
             {
-                fields.Add(target.Prefix + ".Start"); fields.Add(target.Prefix + ".End"); fields.Add(target.Prefix + ".Quantity");
+                if (!plan.ParallelArrays)
+                {
+                    fields.Add(target.Prefix + ".Start"); fields.Add(target.Prefix + ".End");
+                }
+                fields.Add(target.Prefix + ".Quantity");
                 string shift = CapacityBindingResolver.Shift(target.Shift.Slot);
                 fields.Add(shift + ".Start"); fields.Add(shift + ".End"); fields.Add(shift + ".Quantity");
             }
@@ -145,7 +151,7 @@ public sealed class CapacityAcquisitionState(CapacityBindingResolver resolver, C
                     foreach (var key in state.Reads.Keys.Where(k => !retained.Contains(k)).ToArray()) state.Reads.Remove(key);
                     foreach (var key in state.Confirmed.Keys.Where(k => !retained.Contains(k)).ToArray()) state.Confirmed.Remove(key);
                     next = next with { State = ready ? ProductionCapacityState.Ready : ProductionCapacityState.Checking,
-                        Message = ready ? "六班次缓存核对完成；平时仅轮询当前小时产量，整点确认结算，交班及重连核对缓存。" : "正在核对启动／重连／交班缓存。" };
+                        Message = ready ? $"{plan.ShiftCount} 班次缓存核对完成。当前小时更新产量，整点确认结算，交班及重连核对缓存。" : "正在核对启动／重连／交班缓存。" };
                     state.FullRequired = !ready;
                     state.ActiveStart = Current(next, frame.CompletedAt.UtcDateTime)?.Hour.StartUtc;
                     readHours = next.Shifts.SelectMany(s => s.Hours.Select(h => new HourLocation(s, h))).ToArray();

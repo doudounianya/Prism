@@ -206,6 +206,48 @@ await Run("operation.stop-does-not-open-other-physical-bits",async()=>
     }
     finally{MaintenanceInterlock.ReleaseAll(user);MaintenanceInterlock.Observe(false,0,0,DateTimeOffset.UtcNow.AddSeconds(1));}
 });
+await Run("operation.v22-isolated-mode-requests", async () =>
+{
+    await using var f = new Fixture(scalarModeRequests: true);
+    await f.Start();
+    f.Data.Status = 40;
+    var held = f.Writer.Capture("D");
+    Check("v22-physical-stop-feedback-cannot-be-written", !(await f.Write("UnitMode[0].Action[3]", true)).Success);
+    Check("v22-dedicated-stop-press", (await f.Write("UnitMode[0].Request.Stop", true, held)).Success);
+    f.Data.Status = 0;
+    f.Access.CanControlModes = false;
+    Check("v22-dedicated-stop-release-after-logout", (await f.Write("UnitMode[0].Request.Stop", false, held)).Success);
+    Check("v22-only-hmi-stop-node-written", f.Client.Writes.All(request =>
+        request.Point.Address is Company.Hardware.PLC.OpcUa.Models.OpcUaAddress
+            { NodeIdentifier: "s=|var|Plc.Application.Unit.st_HmiRequest.bStop", ArrayIndex: null }));
+    f.Access.CanControlModes = true;
+    Check("v22-initialize-press", (await f.Write("UnitMode[0].Request.Initialize", true)).Success);
+    Check("v22-initialize-release", (await f.Write("UnitMode[0].Request.Initialize", false)).Success);
+    Check("v22-debug-held-and-cleared", (await f.Write("UnitMode[0].Request.Debug", true)).Success &&
+        (await f.Write("UnitMode[0].Request.Debug", false)).Success);
+    var user = new UserAccountInfo(97, "v22-lock", 1, DateTime.UtcNow);
+    try
+    {
+        MaintenanceInterlock.Add(user);
+        Check("v22-independent-maintenance-request", (await f.Write("UnitMode[0].Request.Maintenance", true)).Success);
+        Check("v22-maintenance-blocks-initialization", !(await f.Write("UnitMode[0].Request.Initialize", true)).Success);
+        MaintenanceInterlock.Release(user);
+        Check("v22-maintenance-release-awaits-plc-feedback",
+            (await f.Write("UnitMode[0].Request.Maintenance", false)).Success && MaintenanceInterlock.Blocked);
+        MaintenanceInterlock.Observe(false, 0, 0, DateTimeOffset.UtcNow.AddSeconds(1));
+        Check("v22-maintenance-releases-on-fresh-feedback", !MaintenanceInterlock.Blocked);
+    }
+    finally
+    {
+        if (MaintenanceInterlock.Holds(user.Id))
+        {
+            MaintenanceInterlock.ReleaseAll(user);
+            MaintenanceInterlock.Observe(false, 0, 0, DateTimeOffset.UtcNow.AddSeconds(1));
+        }
+    }
+    f.SetEpoch(8);
+    Check("v22-stop-release-never-replayed-on-new-epoch", !(await f.Write("UnitMode[0].Request.Stop", false, held)).Success);
+});
 var summary=new{total=results.Count,passed=results.Count(x=>x.Passed),failed=results.Where(x=>!x.Passed).Select(x=>x.Name).ToArray(),realDeviceConnected=false};
 if(args.Length>0)File.WriteAllText(args[0],JsonSerializer.Serialize(summary,new JsonSerializerOptions{WriteIndented=true}));
 Console.WriteLine($"Runtime/operation checks: {summary.passed}/{summary.total}; failed={summary.failed.Length}; real device connected=false");
@@ -217,7 +259,7 @@ public sealed class Fixture : IAsyncDisposable
     public ApplicationLifecycle Lifecycle=new(); public Access Access=new();public Session Session=new();public Data Data=new();
     public Client Client=new();public Runtime Runtime=new();public PlcWriteService Writer;public PlcConnectionManager Manager;
     private readonly object device;public SemaphoreSlim DeviceGate;
-    public Fixture()
+    public Fixture(bool scalarModeRequests = false)
     {
         var options=new PlcRuntimeOptions{EnableWrites=true};
         Manager=new(new PlcClientFactory(options),DispatchProxy.Create<IPlcConnectionProfileProvider,NoCalls>(),options);
@@ -228,7 +270,7 @@ public sealed class Fixture : IAsyncDisposable
         DeviceGate=(SemaphoreSlim)type.GetField("Gate",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(device)!;
         ((IDictionary)Field("_devices").GetValue(Manager)!).Add("D",device);
         Field("_planStamp").SetValue(Manager,Stamp);Field("_stop").SetValue(Manager,new CancellationTokenSource());SetEpoch(7);
-        Writer=new(new Configuration(definition),Runtime,Manager,options,new(Access,Session,Data,Lifecycle),Lifecycle);
+        Writer=new(new Configuration(definition, scalarModeRequests),Runtime,Manager,options,new(Access,Session,Data,Lifecycle),Lifecycle);
         Runtime.OnStop=async()=>{await (Task)typeof(PlcConnectionManager).GetMethod("StopAsync",BindingFlags.NonPublic|BindingFlags.Instance)!.Invoke(Manager,null)!;};
         _=new PlcLifecycleAdapter(Runtime,options,Lifecycle,Writer);
     }
@@ -263,15 +305,18 @@ public sealed class Runtime : IPlcRuntime
 }
 public sealed class Configuration : IPlcBindingConfigProvider
 {
-    public Configuration(PlcDeviceDefinition device)
+    public Configuration(PlcDeviceDefinition device, bool scalarModeRequests)
     {
         var source=new PlcConfigurationSource("test",1,new Dictionary<string,int>());
         var variables=new List<PlcVariableBinding>();
-        foreach(var (name,index) in new[]{("Debug",6),("Initialize",7),("Maintenance",8)})
-            variables.Add(new(){Source=source,Enabled=true,DeviceId="D",Protocol=PlcProtocol.OpcUa,Category="设备状态",ComponentId="UnitMode[0]",LogicalId="UnitMode[0].Request."+name,DataType=PlcDataType.Bool,Access=PlcAccess.Write,WriteMode=index==7?"握手请求":"保持请求",Address=new OpcUaBindingAddress("urn:test","test.System.st_UnitMode[0].b_Action",index)});
+        const string requestRoot = "s=|var|Plc.Application.Unit.st_HmiRequest.";
+        foreach(var (name,index,member) in new[]{("Debug",6,"bDebug"),("Initialize",7,"bInit"),("Maintenance",8,"bMaintenance")})
+            variables.Add(new(){Source=source,Enabled=true,DeviceId="D",Protocol=PlcProtocol.OpcUa,Category="设备状态",ComponentId="UnitMode[0]",LogicalId="UnitMode[0].Request."+name,DataType=PlcDataType.Bool,Access=PlcAccess.Write,WriteMode=index==7?"握手请求":"保持请求",Address=scalarModeRequests ? new OpcUaBindingAddress("urn:test",requestRoot+member,null) : new OpcUaBindingAddress("urn:test","test.System.st_UnitMode[0].b_Action",index)});
+        if (scalarModeRequests)
+            variables.Add(new(){Source=source,Enabled=true,DeviceId="D",Protocol=PlcProtocol.OpcUa,Category="设备状态",ComponentId="UnitMode[0]",LogicalId="UnitMode[0].Request.Stop",DataType=PlcDataType.Bool,Access=PlcAccess.Write,WriteMode="握手请求",Address=new OpcUaBindingAddress("urn:test",requestRoot+"bStop",null)});
         variables.Add(new(){Source=source,Enabled=true,DeviceId="D",Protocol=PlcProtocol.OpcUa,Category="轴",ComponentId="Axis[0]",LogicalId="Axis[0].Positions[0].Speed",DataType=PlcDataType.Float,Access=PlcAccess.Write,WriteMode="参数暂存",Address=new OpcUaBindingAddress("urn:test","test.speed",null)});
         foreach(var index in new[]{2,3})
-            variables.Add(new(){Source=source,Enabled=true,DeviceId="D",Protocol=PlcProtocol.OpcUa,Category="设备状态",ComponentId="UnitMode[0]",LogicalId=$"UnitMode[0].Action[{index}]",DataType=PlcDataType.Bool,Access=PlcAccess.ReadWrite,WriteMode="握手请求",Address=new OpcUaBindingAddress("urn:test","test.System.st_UnitMode[0].b_Action",index)});
+            variables.Add(new(){Source=source,Enabled=true,DeviceId="D",Protocol=PlcProtocol.OpcUa,Category="设备状态",ComponentId="UnitMode[0]",LogicalId=$"UnitMode[0].Action[{index}]",DataType=PlcDataType.Bool,Access=PlcAccess.ReadWrite,WriteMode="握手请求",Address=scalarModeRequests && index==3 ? new OpcUaBindingAddress("urn:test","s=|var|Plc.Application.Unit.st_MachineStateD.bButtonStop",null) : new OpcUaBindingAddress("urn:test","test.System.st_UnitMode[0].b_Action",index)});
         Current=new(){Version="V0.8",FilePath="test",FileSha256="hash",Devices=[device],Variables=variables,AcquisitionGroups=[]};
     }
     public PlcBindingConfiguration? Current{get;}public PlcConfigurationLoadResult? LastLoadResult=>null;

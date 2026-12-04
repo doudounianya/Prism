@@ -17,7 +17,7 @@ public sealed class PlcOperationPolicy(IUserAccessService access, ISession sessi
     /// <summary>按住命令的清零白名单；停止仅允许已确认的位3，不开放维护或任意 False 参数。</summary>
     public static bool IsRelease(PlcVariableWrite item) =>
         item.EngineeringValue.Equals("False", StringComparison.OrdinalIgnoreCase) &&
-        (item.Key.LogicalId is "UnitMode[0].Action[3]" or "UnitMode[0].Request.Initialize" or "UnitMode[0].Request.Debug" ||
+        (item.Key.LogicalId is "UnitMode[0].Action[3]" or "UnitMode[0].Request.Stop" or "UnitMode[0].Request.Initialize" or "UnitMode[0].Request.Debug" ||
          item.Key.LogicalId.EndsWith(".Request.JogPositive", StringComparison.Ordinal) ||
          item.Key.LogicalId.EndsWith(".Request.JogNegative", StringComparison.Ordinal) ||
          item.Key.LogicalId.EndsWith(".Request.ResetFault", StringComparison.Ordinal));
@@ -36,7 +36,7 @@ public sealed class PlcOperationPolicy(IUserAccessService access, ISession sessi
             MaintenanceInterlock.CheckWrite(item.Key.LogicalId, item.EngineeringValue);
             if (IsRelease(item)) continue;
             if (item.Key.LogicalId == "UnitMode[0].Request.Maintenance") continue; // 仍必须先通过人员锁的可靠持久化校验。
-            if (item.Key.LogicalId == "UnitMode[0].Action[3]")
+            if (item.Key.LogicalId is "UnitMode[0].Action[3]" or "UnitMode[0].Request.Stop")
             {
                 if (!access.CanControlModes) throw new UnauthorizedAccessException("当前人员没有模式操作权限。");
                 CheckStop(context, item.Key);

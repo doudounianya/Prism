@@ -21,7 +21,9 @@ internal sealed class OpcUaNodeResolver
     {
         if (point.Address is not OpcUaAddress address ||
             string.IsNullOrWhiteSpace(address.NamespaceUri) ||
-            address.ArrayIndex is < 0 || string.IsNullOrWhiteSpace(address.NodeIdentifier) ||
+            address.ArrayIndex is < 0 || address.ArrayColumn is < 0 ||
+            address.ArrayColumn is not null && address.ArrayIndex is null ||
+            string.IsNullOrWhiteSpace(address.NodeIdentifier) ||
             address.NodeIdentifier.Length < 3 || address.NodeIdentifier[1] != '=' ||
             "isgb".IndexOf(address.NodeIdentifier[0]) < 0 ||
             string.IsNullOrWhiteSpace(address.NodeIdentifier[2..]))

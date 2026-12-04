@@ -42,7 +42,8 @@ public sealed class PlcRuntimeConfigurationBuilder
                 throw new ArgumentException("采集组生命周期或采集周期无效。");
             var key = new PlcVariableKey(binding.Protocol, binding.DeviceId, binding.LogicalId);
             var point = new PlcPoint(binding.LogicalId, binding.LogicalId,
-                new OpcUaAddress(address.NamespaceUri, address.NodeIdentifier, address.ArrayIndex), PlcValueMapper.ClrType(binding.DataType));
+                new OpcUaAddress(address.NamespaceUri, address.NodeIdentifier, address.ArrayIndex, address.ArrayColumn),
+                PlcValueMapper.ClrType(binding.DataType));
             if (!points.TryAdd(key, new(key, binding, group, point))) throw new ArgumentException("启用变量标识重复。");
         }
         return new(configuration, Array.AsReadOnly(devices), new System.Collections.ObjectModel.ReadOnlyDictionary<PlcVariableKey, PlcBoundPoint>(points));

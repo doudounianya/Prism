@@ -11,6 +11,8 @@ internal static class OpcUaValueConverter
 
     internal static PlcError? ValidateWrite(PlcWriteRequest request)
     {
+        if (request.Point.Address is Models.OpcUaAddress { ArrayColumn: not null })
+            return new(PlcErrorKind.InvalidRequest, "二维数组索引仅支持读取。");
         if (!IsSupported(request.Point.ExpectedType))
             return new(PlcErrorKind.TypeMismatch, "不支持的 PLC 原生数据类型。");
         if (request.Value is null || request.Value.GetType() != request.Point.ExpectedType)

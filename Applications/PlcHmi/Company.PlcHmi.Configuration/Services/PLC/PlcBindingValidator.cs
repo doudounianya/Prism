@@ -181,6 +181,9 @@ public sealed class PlcBindingValidator
                 }
                 // null 表示未指定数组元素，0 表示第一个元素，两者不能混为同一含义。
                 V(ua.ArrayIndex is null or >= 0, "OPC UA数组索引", "UA_ARRAY", "数组索引不能为负数；0是有效索引。");
+                if (ua.ArrayColumn is not null)
+                    V(ua.ArrayIndex is >= 0 && ua.ArrayColumn >= 0 && v.Access == PlcAccess.Read,
+                        "OPC UA数组索引", "UA_MATRIX", "二维数组必须配置行列索引，并且仅支持读取。");
             }
             // Modbus 映射按存储区分别约束位/寄存器表示、地址跨度、字节字序和可写范围。
             if (v.Address is ModbusBindingAddress mb && (active || mb.Area.Length > 0 || mb.StartAddress is not null))

@@ -29,11 +29,14 @@ public sealed class PlcBindingConfigProvider : IPlcBindingConfigProvider
         this.loader = loader; this.validator = validator;
     }
 
-    /// <summary>加载指定 xlsx，未指定路径时使用应用输出目录下的正式 PLC 配置文件。</summary>
+    /// <summary>加载指定 xlsx。其次读取进程级配置路径，缺省时使用应用输出目录下的正式 PLC 配置文件。</summary>
     /// <remarks>读取及校验在后台执行；只有无错误诊断且未取消的结果才替换当前配置。</remarks>
     public async Task<PlcConfigurationLoadResult> LoadAsync(string? filePath = null, CancellationToken cancellationToken = default)
     {
-        string path = filePath ?? Path.Combine(AppContext.BaseDirectory, "Config", "PLC", "CRT_HMI_PLC变量绑定配置.xlsx");
+        var overridePath = Environment.GetEnvironmentVariable("CRT_HMI_PLC_BINDINGS");
+        string path = filePath ?? (string.IsNullOrWhiteSpace(overridePath)
+            ? Path.Combine(AppContext.BaseDirectory, "Config", "PLC", "CRT_HMI_PLC变量绑定配置.xlsx")
+            : overridePath);
         // 等待和后台解析均可取消；拿到门闩后才进入 try/finally，确保只释放实际取得的许可。
         await loadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

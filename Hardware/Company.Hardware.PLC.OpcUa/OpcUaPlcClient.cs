@@ -92,7 +92,7 @@ public sealed class OpcUaPlcClient : IPlcClient
             var connectionError = ConnectionError();
             if (connectionError is not null)
                 return new(input.Select(point => FailedRead(point, connectionError)), started, DateTimeOffset.UtcNow, connectionError);
-            var resolvedPoints = new List<(NodeId Node, int? Index, int Input)>();
+            var resolvedPoints = new List<(NodeId Node, int? Index, int? Column, int Input)>();
             for (var i = 0; i < input.Length; i++)
             {
                 var point = input[i];
@@ -107,7 +107,8 @@ public sealed class OpcUaPlcClient : IPlcClient
                     results[i] = FailedRead(point, resolved.Error);
                     continue;
                 }
-                resolvedPoints.Add((resolved.Node!, ((OpcUaAddress)point.Address).ArrayIndex, i));
+                var address = (OpcUaAddress)point.Address;
+                resolvedPoints.Add((resolved.Node!, address.ArrayIndex, address.ArrayColumn, i));
             }
             PlcError? batchError = null;
             try
@@ -115,7 +116,8 @@ public sealed class OpcUaPlcClient : IPlcClient
                 batchError = await _reader.ExecuteAsync(OpcUaReadTarget.Build(resolvedPoints), _session.ReadAsync, (target, data) =>
                 {
                     foreach (var (original, offset) in target.Inputs)
-                        results[original] = MakeRead(input[original], data, target.Start is null ? null : offset, target.Length);
+                        results[original] = MakeRead(input[original], data, target.Start is null ? null : offset,
+                            target.Length, target.Row is not null);
                 }, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -254,16 +256,21 @@ public sealed class OpcUaPlcClient : IPlcClient
         return new(input.Select((request, index) => NotSent(request.Point, errors[index] ?? batch)), started, DateTimeOffset.UtcNow, batch);
     }
 
-    private static PlcReadResult MakeRead(PlcPoint point, DataValue data, int? offset = null, int length = 1)
+    private static PlcReadResult MakeRead(PlcPoint point, DataValue data, int? offset = null, int length = 1,
+        bool matrix = false)
     {
         var quality = OpcUaStatusMapper.Quality(data.StatusCode);
         object? raw = data.Value;
         PlcError? shapeError = null;
         if (offset is { } element && quality != PlcDataQuality.Bad)
         {
-            if (raw is not Array array || array.Rank != 1 || array.Length != length)
+            if (matrix && raw is Matrix encoded) raw = encoded.ToArray();
+            if (raw is Array array && !matrix && array.Rank == 1 && array.Length == length)
+                raw = array.GetValue(array.GetLowerBound(0) + element);
+            else if (raw is Array slice && matrix && slice.Rank == 2 && slice.GetLength(0) == 1 && slice.GetLength(1) == length)
+                raw = slice.GetValue(slice.GetLowerBound(0), slice.GetLowerBound(1) + element);
+            else
                 shapeError = new(PlcErrorKind.InvalidResponse, "数组范围读取返回的维度或长度与申请范围不一致。");
-            else raw = array.GetValue(array.GetLowerBound(0) + element);
         }
         var actualType = offset is not null && raw is Array nativeArray
             ? nativeArray.GetType().GetElementType() : raw?.GetType();

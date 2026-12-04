@@ -10,7 +10,7 @@ using Company.Core.Ioc;
 namespace Company.PlcHmi.Main.Services.PLC;
 
 /// <summary>
-/// 从同一采集轮次构造六班次结构快照，验证原生类型、十二小时连续性及六班次覆盖。
+/// 从同一采集轮次构造班次快照，验证原生类型、十二小时连续性及缓存覆盖。
 /// 成功结果仍为 Checking；是否相邻核对通过由产能状态机决定。
 /// </summary>
 [ExposedService(Lifetime.Singleton)]
@@ -40,10 +40,23 @@ public sealed class CapacitySnapshotBuilder
             DateTime Time(string id) => CapacityTimeDecoder.Decode(Raw(id), plan.TimeEncoding, id);
             uint Quantity(string id) => Raw(id) is uint count ? count : throw new ArgumentException("产量必须为原生 UInt32。");
             var shifts = new List<ProductionCapacityShift>(); var identity = new StringBuilder(); var warnings = new List<string>();
-            for (int s = 0; s < 6; s++)
+            for (int s = 0; s < plan.ShiftCount; s++)
             {
                 string prefix = CapacityBindingResolver.Shift(s); var start = Time(prefix + ".Start"); var end = Time(prefix + ".End");
-                if (Raw(prefix + ".Name") is not string rawName) throw new ArgumentException("班次名称原生类型必须为String。");
+                var shiftName = Raw(prefix + ".Name");
+                string rawName;
+                if (plan.ParallelArrays)
+                {
+                    int shiftCode = shiftName switch { short code16 => code16, int code32 => code32, _ => -1 };
+                    rawName = shiftCode switch
+                    {
+                        0 => "Day",
+                        10 => "Night",
+                        _ => throw new ArgumentException("E_Shift 必须为 Day(0) 或 Night(10)。")
+                    };
+                }
+                else
+                    rawName = shiftName as string ?? throw new ArgumentException("班次名称原生类型必须为String。");
                 // 班次归属以北京时间窗口为准；已识别名称若与窗口冲突则拒绝，未知名称保留警告。
                 var (code, date) = ProductionCapacityCalendar.ClassifyShift(start, end);
                 string name = rawName.Trim().ToUpperInvariant();
@@ -55,8 +68,12 @@ public sealed class CapacitySnapshotBuilder
                     warnings.Add($"班次槽{s}名称无法识别，原始文本（转义）{escaped}；按有效时间窗口显示{(code == "Day" ? "白班" : "夜班")}。");
                 }
                 // 按实际开始时间排序校验小时连续性，同时保留原槽位供后续局部轮询定位。
-                var hours = Enumerable.Range(0, 12).Select(h => { string p = CapacityBindingResolver.Hour(s, h);
-                    return new ProductionCapacityHour(h, Time(p + ".Start"), Time(p + ".End"), Quantity(p + ".Quantity")); }).OrderBy(h => h.StartUtc).ToArray();
+                var hours = Enumerable.Range(0, 12).Select(h =>
+                {
+                    string p = CapacityBindingResolver.Hour(s, h);
+                    return new ProductionCapacityHour(h, plan.ParallelArrays ? start.AddHours(h) : Time(p + ".Start"),
+                        plan.ParallelArrays ? start.AddHours(h + 1) : Time(p + ".End"), Quantity(p + ".Quantity"));
+                }).OrderBy(h => h.StartUtc).ToArray();
                 for (int h = 0; h < 12; h++)
                     if (hours[h].StartUtc != start.AddHours(h) || hours[h].EndUtc != start.AddHours(h + 1))
                         throw new ArgumentException("小时区间重复、重叠、不连续或不属于该班次。");
@@ -68,10 +85,10 @@ public sealed class CapacitySnapshotBuilder
                 identity.Append(CultureInfo.InvariantCulture, $"{s}|{code}|{start.Ticks}|{end.Ticks};");
                 foreach (var hour in hours) identity.Append(CultureInfo.InvariantCulture, $"{hour.Slot}|{hour.StartUtc.Ticks}|{hour.EndUtc.Ticks};");
             }
-            // 六班次必须首尾相接；重复、重叠与缺班都会让整个结构不可用于按小时定位。
+            // 班次必须首尾相接；重复、重叠与缺班都会让整个结构不可用于按小时定位。
             var ordered = shifts.OrderBy(s => s.StartUtc).ToArray();
             if (ordered.Zip(ordered.Skip(1)).Any(p => p.First.EndUtc != p.Second.StartUtc))
-                throw new ArgumentException("六个班次重复、重叠或不连续。");
+                throw new ArgumentException("班次重复、重叠或不连续。");
             return initial with { State = ProductionCapacityState.Checking, Message = "等待相邻轮次核对缓存身份；不是PLC原子快照。",
                 Identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity.ToString()))),
                 Shifts = Array.AsReadOnly(ordered), Warnings = warnings.AsReadOnly() };

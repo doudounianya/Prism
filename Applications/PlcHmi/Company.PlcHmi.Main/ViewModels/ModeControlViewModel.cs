@@ -323,19 +323,20 @@ public sealed class ModeControlViewModel : ReactiveObject, INavigationAware, IRe
             samples[2]!.EngineeringValue is not true || samples[3]!.EngineeringValue is not false) return;
         var command = config.ActiveVariables.FirstOrDefault(b => b.DeviceId == deviceId && b.LogicalId == Component + ".Request.Debug" &&
             b.Access.HasFlag(PlcAccess.Write) && b.DataType == PlcDataType.Bool);
-        if (command is null) return;
         PlcWriteContext context;
         // Capture 只校验并固定目标，不发起通讯；连接恰在检查期间变化时，等待下一轮有效反馈即可。
         try { context = _writer.Capture(deviceId); }
         catch (InvalidOperationException) { return; }
         if (context.ConnectionEpoch != device.ConnectionEpoch || context.ConfigurationStamp != stamp) return;
-        BeginDebugSession(context, new(command.Protocol, deviceId, command.LogicalId), actor);
+        var commandKey = command is null ? null : new PlcVariableKey(command.Protocol, deviceId, command.LogicalId);
+        BeginDebugSession(context, commandKey, actor);
     }
-    /// <summary>本机请求调试和识别既有 PLC 调试共用同一授权、原目标和注销清零逻辑。
-    /// Begin 不直接授予权限；后续新读取确认手动/调试/请求 True/无急停后，参数操作才会开放。</summary>
-    private void BeginDebugSession(PlcWriteContext context, PlcVariableKey key, OperationAudit.Actor actor)
+    /// <summary>PLC 侧调试可凭反馈建立观察会话。配置有调试请求时记录原写入目标供清零。
+    /// 后续新读取确认手动/调试/请求 True/无急停后，参数操作才会开放。</summary>
+    private void BeginDebugSession(PlcWriteContext context, PlcVariableKey? key, OperationAudit.Actor actor)
     {
-        _debugOwner = (context, key, actor);
+        if (key is not null)
+            _debugOwner = (context, key, actor);
         DebugParameterAccess.Begin(actor.Id, actor.Name, context.DeviceId, context.ConnectionEpoch, context.ConfigurationStamp, () =>
             _access.IsLoggedIn && UserAccessRules.CanEditParameters(_session.CurrentUser) &&
             _session.CurrentUser.Id == actor.Id && _session.CurrentUser.UserName == actor.Name &&
@@ -349,6 +350,7 @@ public sealed class ModeControlViewModel : ReactiveObject, INavigationAware, IRe
         // Pending/Inactive 和正常离页不清除旧显示；不能因此恢复写入资格。
     }
     private PlcDisplayField? Field(string suffix) => _fields.GetValueOrDefault(Component + "." + suffix);
+    private PlcDisplayField? StopCommand() => Field("Request.Stop") ?? Field("Action[3]");
     private bool Fresh() => _ready && new[] { "Mode", "Status", "Signal[5]", "Action[6]", "Action[7]", "Action[8]" }.All(s => Field(s)?.HasCurrentValue == true);
     private void Publish()
     {
@@ -370,7 +372,7 @@ public sealed class ModeControlViewModel : ReactiveObject, INavigationAware, IRe
             _runtime.Status.State == PlcRuntimeState.Running && _runtime.Status.ConfigurationVersion == _stamp &&
             device?.State == PlcDeviceState.Connected && device.ConnectionEpoch == _epoch &&
             new[] { "Mode", "Status", "Action[3]" }.All(s => Field(s)?.HasCurrentValue == true) &&
-            Field("Action[3]")?.Binding is { DataType: PlcDataType.Bool, WriteMode: "握手请求" } stopBinding && stopBinding.Access.HasFlag(PlcAccess.Write);
+            StopCommand()?.Binding is { DataType: PlcDataType.Bool, WriteMode: "握手请求" } stopBinding && stopBinding.Access.HasFlag(PlcAccess.Write);
         // 可点击条件的解释独立于状态颜色，避免手动/停止时用户仍不知道是哪项条件阻止请求。
         ModeOperationHint = BuildOperationHint(canWrite, device);
         bool canFollow = _active && _visible && _observing && _ready &&
@@ -469,7 +471,8 @@ public sealed class ModeControlViewModel : ReactiveObject, INavigationAware, IRe
                 if (revision != _revision || authorization != _access.Version || !_access.CanControlModes || !Display.TryRequest(action, out var index, out var value))
                     throw new InvalidOperationException("页面、权限或当前反馈不满足该操作，请确认最新状态。");
                 var suffix = index switch { 3 => "Action[3]", 6 => "Request.Debug", 7 => "Request.Initialize", 8 => "Request.Maintenance", _ => throw new InvalidOperationException() };
-                var command = Field(suffix) ?? throw new InvalidOperationException("缺少当前操作的写入绑定。");
+                var command = (index == 3 ? StopCommand() : Field(suffix))
+                    ?? throw new InvalidOperationException("缺少当前操作的写入绑定。");
                 if (!command.Binding.Access.HasFlag(PlcAccess.Write) || command.Binding.DataType != PlcDataType.Bool)
                     throw new InvalidOperationException("操作绑定未启用写权限或数据类型不匹配。");
                 var context = _writer.Capture(_device!);
@@ -498,7 +501,8 @@ public sealed class ModeControlViewModel : ReactiveObject, INavigationAware, IRe
                 {
                     if (result.Success)
                     {
-                        Field($"Action[{index}]")?.ShowAcceptedBoolean(value, context.ConnectionEpoch, context.ConfigurationStamp);
+                        if (index != 3 || ReferenceEquals(command, Field("Action[3]")))
+                            Field($"Action[{index}]")?.ShowAcceptedBoolean(value, context.ConnectionEpoch, context.ConfigurationStamp);
                         Publish(); OperationMessage = "写入成功；实际模式和状态以 PLC 后续读取为准。";
                     }
                     else OperationMessage = "模式操作写入未确认：" + string.Join("；", result.Results.Select(r => r.Message).Distinct());
@@ -595,7 +599,11 @@ public sealed class ModeControlViewModel : ReactiveObject, INavigationAware, IRe
             if (report.Success)
             {
                 if (_device == target.Value.Context.DeviceId && _epoch == target.Value.Context.ConnectionEpoch && _stamp == target.Value.Context.ConfigurationStamp)
-                { Field("Action[3]")?.ShowAcceptedBoolean(false, _epoch, _stamp!); Publish(); }
+                {
+                    if (target.Value.Key.LogicalId == Component + ".Action[3]")
+                        Field("Action[3]")?.ShowAcceptedBoolean(false, _epoch, _stamp!);
+                    Publish();
+                }
                 OperationMessage = "停止松开复位写入已确认，实际状态以 PLC 读取为准。";
             }
             else OperationMessage = "停止松开复位未确认：" + string.Join("；", report.Results.Select(r => r.Message).Distinct()) + "；不跨重连补发，请核对 PLC。";

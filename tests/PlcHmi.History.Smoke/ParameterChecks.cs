@@ -26,11 +26,10 @@ internal static partial class Program
     private static void ValidateParameterBindings(PlcVariableBinding[] points, Dictionary<string, PlcVariableBinding> writable)
     {
         int aliases = ParameterPoint.All.Count(point => point.Command is not null);
-        Check(points.Length == 50 + ParameterPoint.All.Count + aliases &&
-            writable.Count == 2 + aliases + ParameterPoint.All.Count(point => point.WriteMode is not null) &&
-            writable.GetValueOrDefault("UnitMode[0].Request.Debug") is
-                { WriteMode: "保持请求", Address: OpcUaBindingAddress { NodeIdentifier: "s=" + FixtureNodes.StopBankNode, ArrayIndex: 6 } },
-            "the parameter fixture adds only the declared axis, cylinder and debug bindings");
+        Check(points.Length == 49 + ParameterPoint.All.Count + aliases &&
+            writable.Count == 1 + aliases + ParameterPoint.All.Count(point => point.WriteMode is not null) &&
+            !writable.ContainsKey("UnitMode[0].Request.Debug"),
+            "the parameter fixture operates from PLC debug feedback without an HMI debug request binding");
 
         var all = points.ToDictionary(point => point.LogicalId);
         bool Matches(ParameterPoint spec, string key, PlcAccess access, string writeMode) =>

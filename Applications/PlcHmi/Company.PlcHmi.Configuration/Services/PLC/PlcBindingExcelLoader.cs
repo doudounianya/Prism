@@ -156,7 +156,7 @@ public sealed class PlcBindingExcelLoader
                 Source = r.Source, Enabled = enabled, Protocol = protocol, Category = category,
                 LogicalId = r["HMI变量标识"], DisplayName = r["界面名称"], ComponentId = r["构件编号"], DeviceId = r["PLC编号"],
                 Address = protocol == PlcProtocol.OpcUa
-                    ? new OpcUaBindingAddress(r["命名空间URI"], r["节点标识"], r.Integer("OPC UA数组索引"))
+                    ? r.OpcUaAddress()
                     : new ModbusBindingAddress(r["Modbus存储区"], r.Integer("Modbus起始地址(0基)"), r.Integer("Modbus位号"), r.Integer("Modbus寄存器数"), r["Modbus字节顺序"], r["Modbus字顺序"]),
                 // 要求枚举名称精确匹配模板，拒绝数字枚举文本和大小写变体悄悄被视为合法类型。
                 DataType = Enum.TryParse<PlcDataType>(r["数据类型"], ignoreCase: false, out var type) && Enum.IsDefined(type) && type.ToString() == r["数据类型"] ? type : PlcDataType.Unknown,
@@ -268,6 +268,23 @@ public sealed class PlcBindingExcelLoader
             if (decimal.TryParse(this[field], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
                 CultureInfo.InvariantCulture, out var n) && n == decimal.Truncate(n) && n is >= int.MinValue and <= int.MaxValue) return (int)n;
             Invalid(field, "应填写范围内的整数；0是有效数值。"); return null;
+        }
+
+        public OpcUaBindingAddress OpcUaAddress()
+        {
+            const string field = "OPC UA数组索引";
+            var indexes = this[field];
+            if (!indexes.Contains(','))
+                return new(this["命名空间URI"], this["节点标识"], Integer(field));
+
+            var parts = indexes.Split(',', StringSplitOptions.TrimEntries);
+            if (parts.Length == 2 &&
+                int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int row) &&
+                int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int column))
+                return new(this["命名空间URI"], this["节点标识"], row, column);
+
+            Invalid(field, "二维数组索引应填写两个从 0 开始的整数，以英文逗号分隔。");
+            return new(this["命名空间URI"], "", null);
         }
         /// <summary>按固定区域格式读取 decimal，空单元格保留为 null；非法内容附加字段诊断。</summary>
         public decimal? Number(string field)

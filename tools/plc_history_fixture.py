@@ -21,6 +21,7 @@ RESTORED = "prism_fixture_restored"
 OPCUA_NAMESPACE = "urn:prism:plc:opcua-test"
 STOP = "UnitMode[0].Action[3]"
 WORKBOOK = "Config/PLC/CRT_HMI_PLC变量绑定配置.xlsx"
+LEGACY_FIXTURE_WORKBOOK = "tests/Fixtures/LegacyPlcBindings.xlsx"
 SOFTWARE_SETTINGS = "Config/Company.Core.Config.ConfigKey.SystemConfig.json"
 HISTORY_DUMP = "history.sql"
 DESKTOP_BACKUP_FILES = {WORKBOOK, SOFTWARE_SETTINGS, HISTORY_DUMP}
@@ -133,9 +134,8 @@ def set_loopback_points(book, parameter_points=(), *, mode_operations=False, ext
 
     selected = set()
     selected_sheets = {"设备状态_OpcUa", "IO_OpcUa"}
-    if parameter_points or mode_operations:
-        points["UnitMode[0].Request.Debug"] = (action_node, 6, "Bool", "W", "保持请求")
     if mode_operations:
+        points["UnitMode[0].Request.Debug"] = (action_node, 6, "Bool", "W", "保持请求")
         points["UnitMode[0].Request.Initialize"] = (action_node, 7, "Bool", "W", "握手请求")
         points["UnitMode[0].Request.Maintenance"] = (action_node, 8, "Bool", "W", "保持请求")
     if parameter_points:
@@ -271,7 +271,7 @@ def run_desktop(source, work, evidence, env, mysql_bin, candidate, verify_packag
     evidence.mkdir()
     binaries = source / "tests" / PROBE / "bin/Release/net8.0-windows"
     workbook_rel = Path(WORKBOOK)
-    template = source / "Applications/PlcHmi/Company.PlcHmi.Shell" / workbook_rel
+    template = source / LEGACY_FIXTURE_WORKBOOK
     config_backup = work / workbook_rel.name
     desktop_rollback = probe == "desktop-rollback"
     opcua_port = loopback_port() if baseline is None or desktop_rollback else None
