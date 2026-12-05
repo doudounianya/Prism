@@ -17,7 +17,7 @@ public sealed partial class SimulatedMachine
 
     public ScanPoint CaptureTeachingPoint()
     {
-        if (!CanAdjust || !_card.RefreshAxisState(null))
+        if (!CanAdjust || !_device.RefreshAxes())
             throw new InvalidOperationException("示教需要手动调试、有效轴反馈及对应角色。");
         var states = GetScanAxes();
         if (states.Any(axis => !axis.Valid || axis.Busy || axis.Paused || axis.Alarm || axis.EmergencyStop))
@@ -34,11 +34,11 @@ public sealed partial class SimulatedMachine
             !Synchronizations.Any(item => item.Enabled && item.MasterAxis == ScanAxes[2] &&
                 item.SlaveAxis == ScanAxes[3] && item.Ratio == 1))
             throw new InvalidOperationException("飞拍配置需要 Front.Scan 的 XYR1 和 R1/R2 的 1:1 跟随。");
-        if (!_card.RefreshAxisState(null) || GetScanAxes().Any(axis => !axis.Valid || axis.Busy ||
+        if (!_device.RefreshAxes() || GetScanAxes().Any(axis => !axis.Valid || axis.Busy ||
             axis.Paused || axis.Alarm || axis.EmergencyStop))
             throw new InvalidOperationException("飞拍开始前需要轴反馈有效且停稳。");
         foreach (var axis in ScanAxes.Take(3))
-            if (!_card.SetAxisEnabled(axis, true, out var message))
+            if (!_device.SetAxisEnabled(axis, true, out var message))
                 throw new InvalidOperationException(message);
 
         _clock.Freeze();
@@ -61,15 +61,15 @@ public sealed partial class SimulatedMachine
     internal void AdvanceScanClock(TimeSpan elapsed) => _clock.Advance(elapsed);
 
     internal bool StartScanPath(IEnumerable<ScanPoint> waypoints, out string message) =>
-        _card.MoveLinearPath(ScanCoordinate, waypoints.Select(point => new Position3D
+        _device.MoveLinearPath(ScanCoordinate, waypoints.Select(point => new Position3D
         {
             X = point.X, Y = point.Y, Z = point.R1
         }).ToList(), out message);
 
     internal ScanMotionFeedback? ReadScanMotion(out IReadOnlyList<SimulationPathSlice> trace)
     {
-        if (!_card.ReadSimulatedPath(ScanCoordinate, out trace)) return null;
-        var state = _card.CoordinateStates.Single(item => item.CoordinateId == ScanCoordinate);
+        if (!_simulation.ReadPath(ScanCoordinate, out trace)) return null;
+        var state = _device.ReadCoordinate(ScanCoordinate);
         var axes = GetScanAxes();
         return state.Valid && !state.Alarm && axes.All(axis => axis.Valid && !axis.Alarm && !axis.EmergencyStop)
             ? new ScanMotionFeedback(Position(axes), axes[3].ActualPosition, axes[2].ActualVelocity,
@@ -77,14 +77,11 @@ public sealed partial class SimulatedMachine
             : null;
     }
 
-    internal bool ClearScanPath() =>
-        _card.CancelTrajectory(ScanCoordinate, out _) &&
-        _card.CoordinateStates.Single(item => item.CoordinateId == ScanCoordinate)
-            is { Valid: true, Cleared: true, Busy: false, Queued: false, Enabled: false };
+    internal bool ClearScanPath() => _device.ClearTrajectory(ScanCoordinate);
 
     private AxisState[] GetScanAxes()
     {
-        var states = _card.AxisStates;
+        var states = _device.AxisStates;
         return ScanAxes.Select(id => states.Single(axis => axis.Axis == id)).ToArray();
     }
 

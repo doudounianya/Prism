@@ -222,6 +222,11 @@ internal static partial class Program
         Check(axis.MotorState.BooleanValue == true, "shared enable command reads simulator feedback");
         await axis.MoveAsync(target);
         await Wait(() => axis.ActualPosition.Value == "3.5", "positioning advances to the configured target");
+        Check(axis.OriginState.BooleanValue == false, "axis offset from the origin still needs a homing result");
+        Click(axisView, "回原点");
+        await Wait(() => axis.OriginState.BooleanValue == true && axis.ActualPosition.Value == "0" &&
+            Walk<TextBlock>(axisView).Any(text => text.Text == "已回原点"),
+            "shared Home button drives the simulator and displays confirmed homing at zero");
         await axis.PressMomentaryAsync("Positive");
         await Wait(() => axis.ActualVelocity.Value != "0", "jog starts under manual debug");
         await Role(UserRole.Operator);

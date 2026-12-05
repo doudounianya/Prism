@@ -29,7 +29,7 @@ for area in ('Framework', 'Hardware', 'Applications', 'Company.Shell'):
             desktop=any('WindowsDesktop' in e.get('Include','') for e in xml.iter('FrameworkReference')))
 backend = {'Company.Core','Company.Logger','Company.Database','Company.Database.SqlSugar','Company.Platform.Services',
            'Company.Platform.Shared','Company.PlcHmi.Shared','Company.PlcHmi.Plc','Company.PlcHmi.Persistence',
-           'Company.Hmi.Contracts','Company.FlyScan.Runtime'}
+           'Company.Hmi.Contracts','Company.FlyScan.Runtime','Company.FlyScan.Device'}
 for p in projects.values():
     if p['path'].startswith('Hardware/'): backend.add(p['name'])
 
@@ -87,6 +87,11 @@ for path, p in projects.items():
         q = projects[dep]
         if q['name'].startswith('Company.Hardware.ControlCard') or q['path'].startswith('Applications/FlyScan/'):
             errors.append(f"PLC HMI 依赖飞拍或运动控制卡：{p['name']} -> {q['name']}")
+    if p['name'] == 'Company.FlyScan.Device':
+        for dep in closure(path) - {path}:
+            q = projects[dep]
+            if q['name'].startswith('Company.Hardware.ControlCard.') or q['name'] == 'Company.Hmi.Contracts':
+                errors.append(f"飞拍设备服务依赖具体驱动或页面契约：{p['name']} -> {q['name']}")
     if p['name'] in backend:
         for dep in closure(path):
             q = projects[dep]

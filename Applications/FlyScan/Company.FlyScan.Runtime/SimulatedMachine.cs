@@ -1,5 +1,5 @@
+using Company.FlyScan.Device;
 using Company.Hardware.ControlCard;
-using Company.Hardware.ControlCard.None;
 using Company.Platform.Shared.Login;
 using Company.Platform.Shared.Model;
 using System.ComponentModel;
@@ -9,7 +9,8 @@ namespace Company.FlyScan.Runtime;
 /// <summary>本机 G2 仿真运行入口。命令与模拟反馈在宿主调度线程串行执行。</summary>
 public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposable
 {
-    private readonly NoneControlCard _card;
+    private readonly SimulatedMotionCard _simulation;
+    private readonly FlyScanDeviceService _device;
     private CurrentUser _user = new();
     private bool _connected = true, _confirmed = true, _initialized;
     private int _mode, _status;
@@ -33,12 +34,13 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
 
     public SimulatedMachine(string profilePath)
     {
-        _card = NoneControlCard.CreateForSimulation(_clock);
         var profile = MotionConfigurationFile.Load(profilePath);
         profile.Enabled = true;
         profile.AllowNativeHardware = false;
-        if (!_card.Initialize(profile))
-            throw new InvalidOperationException("无法启动飞拍运动卡仿真。");
+        profile.InputBankCount = Math.Max(profile.InputBankCount, GeneralIoBank + 1);
+        profile.OutputBankCount = Math.Max(profile.OutputBankCount, GeneralIoBank + 1);
+        _simulation = new SimulatedMotionCard(profile, _clock);
+        _device = _simulation.Device;
         Axes = Array.AsReadOnly(profile.Axes);
         Coordinates = Array.AsReadOnly(profile.Coordinates);
         Synchronizations = Array.AsReadOnly(profile.Synchronizations);
@@ -56,7 +58,7 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
     public bool IsLoggedIn => RoleAccessRules.IsLoggedIn(_user);
     public string Actor => Roles.FirstOrDefault(item => (int?)item.Role == _user.Role)?.Name ?? "访客";
     public bool CanConfigure => RoleAccessRules.CanConfigureEquipment(_user);
-    public bool CanAdjust => !_disposed && _scanOwner is null && _card.IsInitialized && CanConfigure && Mode == 0 && Status == 30;
+    public bool CanAdjust => !_disposed && _scanOwner is null && _device.IsInitialized && CanConfigure && Mode == 0 && Status == 30;
 
     public void SelectRole(UserRole? role)
     {
@@ -101,11 +103,8 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
 
     public bool IsFollower(AxisId id) => Synchronizations.Any(x => x.Enabled && x.SlaveAxis == id);
 
-    public AxisState? ReadAxis(AxisId id)
-    {
-        if (!CardConnected || !_confirmed || !_card.RefreshAxisState(id)) return null;
-        return _card.AxisStates.FirstOrDefault(state => state.Axis == id && state.Valid);
-    }
+    public AxisState? ReadAxis(AxisId id) =>
+        CardConnected && _confirmed ? _device.ReadAxis(id) : null;
 
     public bool CanOperate(AxisId axis)
     {
@@ -117,7 +116,7 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
     {
         ++ContextVersion;
         ReleaseJog();
-        _card.TryStop(null, Status == 70 ? StopMode.Immediate : StopMode.Decelerate, out _);
+        _device.Stop(null, Status == 70 ? StopMode.Immediate : StopMode.Decelerate, out _);
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }
 
@@ -136,7 +135,7 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
                 SetFeedback(0, 40);
                 break;
             case "Stop":
-                if (!_card.TryStop(null, StopMode.Decelerate, out var explanation)) return explanation;
+                if (!_device.Stop(null, StopMode.Decelerate, out var explanation)) return explanation;
                 SetFeedback(_mode, 0);
                 break;
         }
@@ -154,7 +153,7 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
 
     public bool TryOperateAxis(AxisId id, string action, out string message, double position = 0)
     {
-        if (!CanOperate(id))
+        if (!CanAdjust || IsFollower(id) || ReadAxis(id) is not { EmergencyStop: false, Mapped: true } state)
         {
             message = "需手动调试、有效反馈和对应角色；同步从轴不可独立操作。";
             return false;
@@ -164,24 +163,9 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
             message = "请先松开点动。";
             return false;
         }
-        var state = ReadAxis(id)!;
-        string details;
-        bool accepted;
-        switch (action)
-        {
-            case "Enable": accepted = _card.SetAxisEnabled(id, !state.Enable, out details); break;
-            case "Home": accepted = _card.HomeAxis(id, out details); break;
-            case "Reset": accepted = _card.ResetAxisFault(id, out details); break;
-            case "Stop": ReleaseJog(); accepted = _card.TryStop(id, StopMode.Decelerate, out details); break;
-            case "Absolute": accepted = _card.MoveAbsolute(id, position, out details); break;
-            case "Relative": accepted = _card.MoveRelative(id, position, out details); break;
-            case "Positive":
-            case "Negative":
-                accepted = _card.JogAxis(id, action == "Positive" ? JogDirection.Positive : JogDirection.Negative, out details);
-                if (accepted) _joggedAxis = id;
-                break;
-            default: message = "未知轴操作。"; return false;
-        }
+        if (action == "Stop") ReleaseJog();
+        bool accepted = _device.OperateAxis(state, action, position, out var details);
+        if (accepted && action is ("Positive" or "Negative")) _joggedAxis = id;
         message = accepted ? "仿真请求已接受，以运动卡仿真反馈为准。" : details;
         return accepted;
     }
@@ -189,7 +173,7 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
     public void ReleaseJog()
     {
         if (_joggedAxis is not { } axis) return;
-        if (_card.TryStop(axis, StopMode.Decelerate, out _)) _joggedAxis = null;
+        if (_device.Stop(axis, StopMode.Decelerate, out _)) _joggedAxis = null;
     }
 
     public void Dispose()
@@ -198,7 +182,9 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
         _disposed = true;
         _scanOwner = null;
         ReleaseJog();
-        _card.Close();
+        _device.Dispose();
+        _sampleIo?.Device.Dispose();
+        _sampleIo = null;
     }
 }
 

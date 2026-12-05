@@ -1,5 +1,3 @@
-using Company.Hardware.ControlCard;
-using Company.Hardware.ControlCard.None;
 using Company.Hmi.Contracts;
 using System.ComponentModel;
 using System.Globalization;
@@ -10,11 +8,9 @@ namespace Company.FlyScan.Runtime;
 /// <summary>主卡显示飞拍握手，第二台仿真卡用于独立 IO 分组演示。</summary>
 public sealed class SimulatedIoMonitor : IIoMonitor, IDisposable
 {
-    private const uint BankCount = 2;
     private const string PrimaryDevice = "IMC-SIM-01";
     private const string SampleDevice = "IMC-SIM-02";
     private readonly SimulatedMachine _machine;
-    private readonly NoneControlCard _sample = new();
     private readonly Dictionary<(string, string, uint, int), (bool Value, DateTimeOffset At)> _last = new();
     private string? _device = PrimaryDevice, _type = "DI", _group = "0";
     private bool _primaryConnected;
@@ -30,6 +26,7 @@ public sealed class SimulatedIoMonitor : IIoMonitor, IDisposable
         _primaryConnected = machine.CardConnected;
         SetConnection(SampleDevice, connected: true);
         _machine.PropertyChanged += MachineChanged;
+        _machine.GeneralIoChanged += GeneralIoChanged;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -78,21 +75,7 @@ public sealed class SimulatedIoMonitor : IIoMonitor, IDisposable
             return;
         }
         if (device != SampleDevice) throw new ArgumentOutOfRangeException(nameof(device));
-        if (connected && !_sample.IsInitialized)
-        {
-            if (!_sample.Initialize(new MotionConfiguration
-            {
-                Enabled = true,
-                AllowNativeHardware = false,
-                InputBankCount = BankCount,
-                OutputBankCount = BankCount
-            }))
-                throw new InvalidOperationException("无法初始化运动卡仿真。");
-            _sample.SetSimulatedInput(0, 1, true);
-            _sample.SetSimulatedInput(1, 5, true);
-        }
-        else if (!connected)
-            _sample.Close();
+        _machine.SetSampleIoConnection(connected);
         Refresh();
     }
 
@@ -103,6 +86,12 @@ public sealed class SimulatedIoMonitor : IIoMonitor, IDisposable
         ++ScanConnectionEpoch;
         _scanSnapshot = null;
         if (SelectedDevice == PrimaryDevice) Refresh();
+    }
+
+    private void GeneralIoChanged(object? sender, EventArgs e)
+    {
+        if (SelectedDevice == PrimaryDevice &&
+            SelectedGroup == SimulatedMachine.GeneralIoBank.ToString(CultureInfo.InvariantCulture)) Refresh();
     }
 
     public void PublishScanIo(long connectionEpoch, FlyScanInputs inputs, FlyScanOutputs outputs)
@@ -147,32 +136,33 @@ public sealed class SimulatedIoMonitor : IIoMonitor, IDisposable
             return;
 
         bool primary = device == PrimaryDevice;
-        bool connected = primary ? _machine.CardConnected : _sample.IsInitialized;
+        bool connected = primary ? _machine.CardConnected : _machine.SampleIoConnected;
         bool input = type == "DI";
-        bool read = connected && (primary ? _scanSnapshot.HasValue :
-            input ? _sample.RefreshInputs(out _) : _sample.RefreshOutputs(out _));
-        var scanPoints = primary && bank == 0 ? ScanChannelValues(input) : [];
-        var points = read && !primary ? (input ? _sample.InputStates : _sample.OutputStates)
-            .Where(p => p.Bank == bank).ToDictionary(p => p.Bit) : [];
+        bool scanGroup = primary && bank == 0;
+        var scanPoints = scanGroup ? ScanChannelValues(input) : [];
+        var points = scanGroup ? null : primary
+            ? _machine.ReadGeneralIo(input)
+            : _machine.ReadSampleIo(bank, input);
+        bool read = scanGroup ? connected && _scanSnapshot.HasValue : points is not null;
 
         Items = Enumerable.Range(0, 16).Select(channel =>
         {
-            bool configured = primary ? channel < scanPoints.Length : channel != 15;
+            bool configured = scanGroup ? channel < scanPoints.Length : primary || channel != 15;
             bool? value = null;
             if (configured && read)
             {
-                if (primary) value = scanPoints[channel].Value;
-                else if (points.GetValueOrDefault(channel) is { Available: true, Valid: true } point) value = point.Value;
+                if (scanGroup) value = scanPoints[channel].Value;
+                else if (points?.GetValueOrDefault(channel) is { Available: true, Valid: true } point) value = point.Value;
             }
             var key = (device, type, bank, channel);
             if (value is { } valid)
-                _last[key] = (valid, primary ? _scanSampleAt : points[channel].UpdatedAt);
+                _last[key] = (valid, scanGroup ? _scanSampleAt : points![channel].UpdatedAt);
             var historical = _last.TryGetValue(key, out var last) ? last : ((bool Value, DateTimeOffset At)?)null;
             string logical = $"IO.{type}[{bank}].{channel:00}";
             return (IIoSignal)new Signal(
                 channel.ToString("00", CultureInfo.InvariantCulture),
                 logical,
-                !configured ? "未配置 / 禁用" : primary ? scanPoints[channel].Name : $"仿真{(input ? "输入" : "输出")}{channel:00}",
+                !configured ? "未配置 / 禁用" : scanGroup ? scanPoints[channel].Name : $"仿真{(input ? "输入" : "输出")}{channel:00}",
                 value,
                 value == true ? "ON" : value == false ? "OFF" : configured ? "未知" : "未配置 / 禁用",
                 value == true ? IoIndicator.On : configured && value is null ? IoIndicator.ReadFailure : IoIndicator.Neutral,
@@ -180,7 +170,7 @@ public sealed class SimulatedIoMonitor : IIoMonitor, IDisposable
                 historical?.At.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) ?? "—",
                 historical?.Value.ToString() ?? "—",
                 configured ? $"{device} | {type} | 分组 {bank} | 通道 {channel:00}" : "未配置 / 禁用",
-                configured && !read ? !connected ? "仿真连接已断开" : primary ? "等待飞拍当前反馈" : "仿真读取失败" : "");
+                configured && !read ? !connected ? "仿真连接已断开" : scanGroup ? "等待飞拍当前反馈" : "仿真读取失败" : "");
         }).ToArray();
         int enabled = Items.Count(i => i.Value == true);
         int disabled = Items.Count(i => i.Value == false);
@@ -202,7 +192,7 @@ public sealed class SimulatedIoMonitor : IIoMonitor, IDisposable
         if (_disposed) return;
         _disposed = true;
         _machine.PropertyChanged -= MachineChanged;
-        _sample.Close();
+        _machine.GeneralIoChanged -= GeneralIoChanged;
     }
 
     private sealed record Signal(string Channel, string LogicalId, string DisplayName, bool? Value, string StateText,

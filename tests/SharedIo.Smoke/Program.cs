@@ -106,7 +106,42 @@ internal static class Program
         await Idle();
         Check(monitor.Items.All(i => i.Value is null), "reshowing reads the current connection state");
         VerifySharedFixture(monitor);
+        await VerifyControlCardIo(((Company.FlyScan.Shell.MainWindow)window).Machine, monitor, rows);
         Console.WriteLine("Shared IO smoke passed.");
+    }
+
+    private static async Task VerifyControlCardIo(SimulatedMachine machine, SimulatedIoMonitor monitor, DataGrid rows)
+    {
+        monitor.SelectedGroup = "1";
+        await Idle();
+        Check(rows.Items.Count == 16 && monitor.Items.All(item => item.Value == false),
+            "primary card general DI is read through the shared IO page");
+        Check(machine.SetSimulatedInput(4, true) && !machine.SetSimulatedInput(16, true),
+            "simulated DI injection enforces the bank channel limit");
+        await Idle();
+        Check(rows.Items.Cast<IIoSignal>().ElementAt(4).Value == true && monitor.Items[3].Value == false,
+            "primary DI refresh shows the new hardware sample on the intended channel");
+
+        monitor.SelectedSignalType = "DO";
+        await Idle();
+        Check(rows.IsReadOnly && monitor.Items.All(item => item.Value == false),
+            "opening primary DO only reads the bank");
+        Check(!machine.TryWriteSimulatedOutput(6, true, out _),
+            "manual DO writes are denied outside authorized debugging");
+        machine.SelectRole(Company.Platform.Shared.Login.UserRole.Administrator);
+        machine.SetFeedback(0, 30);
+        Check(machine.TryWriteSimulatedOutput(6, true, out _) && !machine.TryWriteSimulatedOutput(16, true, out _),
+            "device service writes only a valid output channel in manual debug");
+        await Idle();
+        Check(rows.Items.Cast<IIoSignal>().ElementAt(6).Value == true && monitor.Items[5].Value == false,
+            "shared IO displays the driver DO readback without changing adjacent outputs");
+        monitor.SetConnection("IMC-SIM-01", connected: false);
+        Check(monitor.Items.All(item => item.Value is null) && monitor.Items[6].LastValueText == "True" &&
+              !machine.TryWriteSimulatedOutput(6, false, out _),
+            "disconnect invalidates bank feedback and denies writes");
+        monitor.SetConnection("IMC-SIM-01", connected: true);
+        Check(monitor.Items[6].Value == true && machine.TryWriteSimulatedOutput(6, false, out _) &&
+              monitor.Items[6].Value == false, "reconnect reads the current output and confirms its reset");
     }
 
     private static void VerifySharedFixture(SimulatedIoMonitor monitor)
