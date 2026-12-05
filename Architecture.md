@@ -24,13 +24,13 @@
 
 | 层 | 归属 | 职责 |
 | --- | --- | --- |
-| 公共界面 | `Framework/Company.Hmi.Presentation` | 设备监控、模式图、IO 监控、轴参数、气缸参数等页面。负责显示、输入、这一页的交互状态和错误提示。 |
-| 页面契约 | `Framework/Company.Hmi.Contracts` | 定义视图所需的反馈、可操作状态和操作入口。现有 `IModeControlPage`、`IAxisParameterPage`、`ICylinderParameterPage`、`IIoMonitor` 对应四类页面。 |
+| 公共界面 | `Applications/Shared/Company.Hmi.Presentation` | 设备监控、模式图、IO 监控、轴参数、气缸参数和账号界面。负责显示、输入、这一页的交互状态和错误提示。 |
+| 页面契约 | `Applications/Shared/Company.Hmi.Contracts` | 定义视图所需的反馈、可操作状态和操作入口。现有 `IModeControlPage`、`IAxisParameterPage`、`ICylinderParameterPage`、`IIoMonitor` 对应四类页面。 |
 | 产品页面适配 | `Applications/PlcHmi` 和 `Applications/FlyScan` | 实现页面契约。把选中的设备、轴、气缸和页面请求转换为产品服务使用的逻辑对象。把服务反馈转换为界面绑定数据。 |
 | 产品运行与业务 | `Company.PlcHmi.Plc` 及 PLC HMI 应用服务、`Company.FlyScan.Runtime` | PLC HMI 管理点表、采集、重连、写入握手和权限，设备动作时序由 PLC 执行。FlyScan 管理控制卡会话、逻辑轴、IO、气缸功能块和设备状态，由 C# 编排示教、配方、机器人、视觉和扫描。 |
 | 硬件能力与驱动 | `Hardware/Company.Hardware.PLC.*`、`Hardware/Company.Hardware.ControlCard.*` | 提供通讯、会话、快照和硬件操作。运动库通过 `IMotionController` 提供单轴、坐标、轨迹和数字 IO。专用能力按驱动实现和验证状态开放。 |
 
-项目依赖上，公共界面引用页面契约，两个产品分别实现契约并引用各自的设备接口。运行时由产品装配选择实现。公共页面只通过适配器发起操作，产品服务在执行前重新检查账户权限、设备模式、反馈有效性和资源占用。
+`Applications/Shared` 承载两种产品共用的应用界面和页面契约。公共界面引用页面契约和基础框架，两个产品分别实现契约并引用各自的设备接口。登录、改密、用户管理共用 WPF 视图，由各产品提供操作入口和权限策略。运行时由产品装配选择实现。公共页面只通过适配器发起操作，产品服务在执行前重新检查账户权限、设备模式、反馈有效性和资源占用。
 
 ```text
 公共页面 → 页面契约 ← 产品页面适配
@@ -38,7 +38,7 @@
                          └─ FlyScan → 上位机设备服务 → 运动控制接口 → 仿真或厂商驱动
 ```
 
-相关入口见[页面操作契约](Framework/Company.Hmi.Contracts/ControlPages.cs)、[只读 IO 契约](Framework/Company.Hmi.Contracts/IoMonitor.cs)和[运动控制器接口](Hardware/Company.Hardware.ControlCard/Contracts/IMotionController.cs)。
+相关入口见[页面操作契约](Applications/Shared/Company.Hmi.Contracts/ControlPages.cs)、[只读 IO 契约](Applications/Shared/Company.Hmi.Contracts/IoMonitor.cs)和[运动控制器接口](Hardware/Company.Hardware.ControlCard/Contracts/IMotionController.cs)。
 
 ### FlyScan 控制卡准备和设备初始化
 

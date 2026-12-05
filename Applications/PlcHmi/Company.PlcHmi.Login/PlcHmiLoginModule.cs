@@ -1,4 +1,5 @@
-using Company.PlcHmi.Login.Views;
+using Company.Hmi.Presentation.Accounts;
+using Company.PlcHmi.Login.ViewModels;
 using Company.PlcHmi.Shared.Prism;
 using Company.Core.Extension;
 using System;
@@ -23,10 +24,10 @@ namespace Company.PlcHmi.Login
         {
             containerRegistry.RegisterAssembly(Assembly.GetExecutingAssembly());
 
-            containerRegistry.RegisterForNavigation<LoginView>();
-            containerRegistry.RegisterDialog<UserManagementView>();
-            containerRegistry.RegisterDialog<ChangePasswordView>();
-            containerRegistry.RegisterDialog<SignInView>();
+            containerRegistry.RegisterForNavigation<LoginView, LoginViewModel>(ViewNames.LoginView);
+            containerRegistry.RegisterDialog<UserManagementView, UserManagementViewModel>(ViewNames.UserManagementView);
+            containerRegistry.RegisterDialog<ChangePasswordView, ChangePasswordViewModel>(ViewNames.ChangePasswordView);
+            containerRegistry.RegisterDialog<SignInView, SignInViewModel>(ViewNames.SignInView);
         }
         /// <summary>保留 Prism 初始化回调；当前模块没有额外的初始化动作。</summary>
         public void OnInitialized(IContainerProvider containerProvider)

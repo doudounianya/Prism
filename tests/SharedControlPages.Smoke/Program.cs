@@ -64,6 +64,11 @@ internal static partial class Program
         T Named<T>(string name) where T : FrameworkElement => (T)window.FindName(name);
         Check(typeof(Company.FlyScan.Shell.App).Assembly.EntryPoint?.DeclaringType?.FullName == "Company.Shell.Program",
             "FlyScan executable uses the common shell entry point");
+        Check(new Company.Hmi.Presentation.Accounts.LoginView().FindName("LoginButton") is Button &&
+              new Company.Hmi.Presentation.Accounts.SignInView().FindName("PasswordInput") is PasswordBox &&
+              new Company.Hmi.Presentation.Accounts.ChangePasswordView().FindName("OldPasswordInput") is PasswordBox &&
+              new Company.Hmi.Presentation.Accounts.UserManagementView().FindName("UsersGrid") is DataGrid,
+            "FlyScan can load the shared login, sign-in, password and user-management views");
         var pages = Named<TabControl>("Pages");
         var parameterPages = Named<TabControl>("ParameterPages");
         var diagnostics = Named<Expander>("SimulationDiagnostics");

@@ -6,7 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
-    <ProjectReference Include="../../../Framework/Company.Hmi.Contracts/Company.Hmi.Contracts.csproj" />
+    <ProjectReference Include="../../../Applications/Shared/Company.Hmi.Contracts/Company.Hmi.Contracts.csproj" />
     <ProjectReference Include="../../../Framework/Company.Platform.Shared/Company.Platform.Shared.csproj" />
     <ProjectReference Include="../../../Hardware/Company.Hardware.ControlCard.None/Company.Hardware.ControlCard.None.csproj" />
   </ItemGroup>

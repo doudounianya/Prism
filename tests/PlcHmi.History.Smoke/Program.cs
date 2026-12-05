@@ -164,8 +164,11 @@ internal static partial class Program
             else if (desktopRollback)
                 await VerifyDesktopRollback(window, container, session, opcua!, mode);
             else if (opcua is not null)
+            {
                 await VerifyOpcUa(window, container.Resolve<IPlcRuntime>(), opcua,
                     extraIoGroup: opcua.SharedIo is not null, secondIo: secondIo);
+                await VerifyAccountViews(window, session, container.Resolve<IUserAccountService>(), secret);
+            }
             else
                 await VerifyHistory(window, container);
             if (!desktopRollback && !IsLifecycle(mode))

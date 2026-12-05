@@ -65,6 +65,8 @@ for path, p in projects.items():
             errors.append(f"硬件反向依赖应用：{p['name']} -> {q['name']}")
         if p['name'] in ('Company.PlcHmi.Shared','Company.Platform.Shared') and q['path'].startswith('Applications/'):
             errors.append(f"共享契约依赖应用实现：{p['name']} -> {q['name']}")
+        if p['path'].startswith('Applications/Shared/') and not q['path'].startswith(('Applications/Shared/', 'Framework/')):
+            errors.append(f"公共应用层依赖产品或设备实现：{p['name']} -> {q['name']}")
     application = p['path'].split('/')[:2]
     if application[0] == 'Applications':
         for dep in closure(path) - {path}:
@@ -72,7 +74,8 @@ for path, p in projects.items():
             if q['path'].startswith('Company.Shell/'):
                 errors.append(f"应用反向依赖入口：{p['name']} -> {q['name']}")
             dependency_application = q['path'].split('/')[:2]
-            if dependency_application[0] == 'Applications' and dependency_application != application:
+            if (dependency_application[0] == 'Applications'
+                    and dependency_application not in (application, ['Applications', 'Shared'])):
                 errors.append(f"产品跨应用依赖：{p['name']} -> {q['name']}")
     if p['path'].startswith('Applications/PlcHmi/'):
         plc_dependencies = closure(path) - {path}

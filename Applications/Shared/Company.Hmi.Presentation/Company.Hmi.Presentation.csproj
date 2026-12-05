@@ -7,6 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Company.Hmi.Contracts/Company.Hmi.Contracts.csproj" />
-    <ProjectReference Include="../Company.Logger/Company.Logger.csproj" />
+    <ProjectReference Include="../../../Framework/Company.Logger/Company.Logger.csproj" />
   </ItemGroup>
 </Project>

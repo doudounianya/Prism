@@ -22,7 +22,7 @@
     <ProjectReference Include="..\..\..\Framework\Company.UI\Company.UI.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../Framework/Company.Hmi.Presentation/Company.Hmi.Presentation.csproj" />
+    <ProjectReference Include="../../../Applications/Shared/Company.Hmi.Presentation/Company.Hmi.Presentation.csproj" />
   </ItemGroup>
   <PropertyGroup>
     <DeployPrismModule>true</DeployPrismModule>

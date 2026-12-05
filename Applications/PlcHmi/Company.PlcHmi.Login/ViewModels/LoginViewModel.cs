@@ -54,6 +54,7 @@ namespace Company.PlcHmi.Login.ViewModels
         }
         public ReactiveCommand<Unit, Unit> LoginCommand { get; private set; }
         public System.Windows.Input.ICommand GuestCommand { get; }
+        public System.Windows.Input.ICommand SelectLanguageCommand { get; }
         /// <summary>恢复登录偏好、建立 UI 命令，并安排一次可被用户操作抑制的延迟自动登录。</summary>
         public LoginViewModel(
             IRememberedLoginStore rememberedLogin,
@@ -63,6 +64,11 @@ namespace Company.PlcHmi.Login.ViewModels
             Session = session;
             Accounts = accounts;
             _rememberedLogin = rememberedLogin;
+            SelectLanguageCommand = ReactiveCommand.Create<string>(language =>
+            {
+                if (Enum.TryParse<Company.Core.Enums.LanguageType>(language, out var value))
+                    PrismProvider.LanguageManager.Set(value);
+            }, outputScheduler: Scheduler.Immediate);
             StatusMessage = "正在读取登录偏好…";
             // 访客仍走统一的登录成功事件；空身份由共享权限规则解释为访客访问范围。
             GuestCommand = ReactiveCommand.Create(() =>

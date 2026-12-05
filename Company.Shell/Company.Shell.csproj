@@ -43,7 +43,7 @@
     <Page Include="$(ProductSourceRoot)/**/*.xaml" Exclude="$(ProductSourceRoot)/App.xaml;$(ProductSourceRoot)/bin/**;$(ProductSourceRoot)/obj/**"
           Link="%(RecursiveDir)%(Filename)%(Extension)" />
     <PackageReference Include="Prism.DryIoc" Version="9.0.537" />
-    <ProjectReference Include="../Framework/Company.Hmi.Presentation/Company.Hmi.Presentation.csproj" />
+    <ProjectReference Include="../Applications/Shared/Company.Hmi.Presentation/Company.Hmi.Presentation.csproj" />
   </ItemGroup>
 
   <Target Name="ValidateCompanyProduct" BeforeTargets="PrepareForBuild"

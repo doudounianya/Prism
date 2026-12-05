@@ -1,8 +1,8 @@
-<UserControl x:Class="Company.PlcHmi.Login.Views.LoginView"
+<UserControl x:Class="Company.Hmi.Presentation.Accounts.LoginView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
- xmlns:prism="http://prismlibrary.com/" xmlns:p="clr-namespace:Company.PlcHmi.Login.Presentation"
- prism:ViewModelLocator.AutoWireViewModel="True" mc:Ignorable="d" FontFamily="Segoe UI, Microsoft YaHei" FontSize="15"
+ xmlns:p="clr-namespace:Company.Hmi.Presentation.Accounts"
+ mc:Ignorable="d" FontFamily="Segoe UI, Microsoft YaHei" FontSize="15"
  Foreground="#223E5E" Background="White" d:DesignHeight="336" d:DesignWidth="520">
  <UserControl.Resources>
   <!-- 样式只作用于登录页，不改变全局控件、认证流程或主窗口框架。内边距只在边框应用一次，避免文字裁切。 -->
@@ -49,12 +49,12 @@
      </Grid>
      <Grid Grid.Row="1" Margin="0,0,0,10">
       <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <TextBlock Text="{DynamicResource 用户名}" VerticalAlignment="Center"/>
+      <TextBlock Text="{DynamicResource 用户名}" VerticalAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="用户名"/></Style></TextBlock.Style></TextBlock>
       <TextBox x:Name="UserNameInput" Grid.Column="1" Style="{StaticResource LoginTextInput}" Text="{Binding UserName,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"/>
      </Grid>
      <Grid Grid.Row="2">
       <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <TextBlock Text="{DynamicResource 密码}" VerticalAlignment="Center"/>
+      <TextBlock Text="{DynamicResource 密码}" VerticalAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="密码"/></Style></TextBlock.Style></TextBlock>
       <Grid Grid.Column="1">
        <PasswordBox x:Name="PasswordInput" p:PasswordBinding.Password="{Binding Password,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}">
         <PasswordBox.Style><Style TargetType="PasswordBox" BasedOn="{StaticResource LoginPasswordInput}"><Style.Triggers><DataTrigger Binding="{Binding ShowPassword}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></PasswordBox.Style>
@@ -83,7 +83,7 @@
      </Button>
      <!-- 语言紧跟登录按钮，不固定在窗口底部；空状态文字不再占据一块空白。 -->
      <StackPanel x:Name="LanguageOptions" Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
-      <RadioButton x:Name="CN" Content="简体" IsChecked="True"/><RadioButton x:Name="TW" Content="繁体"/><RadioButton x:Name="US" Content="英语"/>
+      <RadioButton Content="简体" Command="{Binding SelectLanguageCommand}" CommandParameter="CN" IsChecked="True"/><RadioButton Content="繁体" Command="{Binding SelectLanguageCommand}" CommandParameter="TW"/><RadioButton Content="英语" Command="{Binding SelectLanguageCommand}" CommandParameter="US"/>
      </StackPanel>
      <TextBlock x:Name="LoginStatus" Grid.Row="6" Text="{Binding StatusMessage}" Margin="0,6,0,0" FontSize="13" Foreground="#526985" TextWrapping="Wrap">
       <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>

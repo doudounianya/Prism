@@ -23,7 +23,7 @@ dotnet build .\Applications\PlcHmi\PlcHmi.sln -c Release -m:1
 | `Framework/Company.Core` | 无 WPF/Prism 依赖的配置、缓存及基础工具 |
 | `Framework/Company.Desktop` | WPF 对话框、语言资源操作、Prism 注册与兼容入口 |
 | `Framework/Company.UI` | 公共控件、主题、语言与转换器 |
-| `Framework/Company.Hmi.Contracts`、`Framework/Company.Hmi.Presentation` | PLC HMI 与飞拍共用的页面契约、WPF 页面与控件 |
+| `Applications/Shared` | PLC HMI 与飞拍共用的页面契约、WPF 页面与控件，包括账号界面 |
 | `Framework/Company.Logger` | 日志基础设施 |
 | `Framework/Company.Database`、`Company.Database.SqlSugar` | 公共账户契约、独立数据库会话与 SqlSugar 账户实现；详见各项目 README |
 | `Framework/Company.Platform.Shared` | 账户、角色、会话、软件配置和事件的公共契约 |

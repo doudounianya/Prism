@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 
-namespace Company.PlcHmi.Login.Presentation;
+namespace Company.Hmi.Presentation.Accounts;
 
 /// <summary>
 /// 用附加依赖属性桥接 PasswordBox.Password 与视图模型，默认启用双向绑定。
