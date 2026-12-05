@@ -77,6 +77,7 @@ internal static partial class Program
         Check(!diagnostics.IsExpanded && pages.Items.Count == 10 && !Named<TabItem>("MesTab").IsEnabled,
             "HMI navigation and collapsed simulation diagnostics are available at startup");
         Check(StatusText("CardConnection").Text == "运动卡通讯　正常", "status bar shows the initial scan connection");
+        await VerifyStartupPreload(window, pages);
         var width = window.Width;
         var windowState = window.WindowState;
         window.WindowState = WindowState.Normal;
@@ -495,6 +496,7 @@ internal static partial class Program
         settingTabs.SelectedIndex = 1;
         await Idle();
         Check(Walk<TextBlock>(settings).Any(item => item.Text == "管理员"), "G4 shared account settings shows the current simulation role");
+        await VerifyResidentPages(window, io, alarmHistory, trend, operation);
     }
 
     private static async Task Idle() => await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);

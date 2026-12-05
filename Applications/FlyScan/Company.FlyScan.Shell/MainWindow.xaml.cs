@@ -1,4 +1,5 @@
 using Company.FlyScan.Runtime;
+using Company.Hmi.Contracts;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,6 +13,7 @@ public partial class MainWindow : Window
     private readonly SimulatedIoMonitor _monitor;
     private readonly SimulatedMachine _machine;
     private readonly string? _historyLocation;
+    private readonly CancellationTokenSource _preload = new();
     private readonly DispatcherTimer _axisRefresh = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly DispatcherTimer _summaryRefresh = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -26,6 +28,7 @@ public partial class MainWindow : Window
         ParameterPages.SelectedIndex = AlarmPages.SelectedIndex = ProductionPages.SelectedIndex = 0;
         DataContext = _monitor;
         IoPage.DataContext = monitor;
+        RetainSelection<IIoSignal>(IoPage, signal => signal.LogicalId);
         ModePage.DataContext = mode;
         AxisPage.DataContext = axis;
         CylinderPage.DataContext = cylinder;
@@ -41,7 +44,18 @@ public partial class MainWindow : Window
         CylinderPage.ParameterPageRequested += NavigateParameters;
         _axisRefresh.Tick += async (_, _) => await axis.RefreshAsync();
         _axisRefresh.Start();
-        Closed += (_, _) => { _axisRefresh.Stop(); _summaryRefresh.Stop(); ScanPage.Dispose(); machine.Dispose(); monitor.Dispose(); };
+        ContentRendered += PreloadWorkspace;
+        Closed += (_, _) =>
+        {
+            ContentRendered -= PreloadWorkspace;
+            _preload.Cancel();
+            _preload.Dispose();
+            _axisRefresh.Stop();
+            _summaryRefresh.Stop();
+            ScanPage.Dispose();
+            machine.Dispose();
+            monitor.Dispose();
+        };
     }
 
     public SimulatedMachine Machine => _machine;

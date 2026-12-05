@@ -12,14 +12,14 @@ public partial class MainWindow
         var alarmHistory = new FlyAlarmPage(history);
         var analysis = new FlyAlarmPage(history, openHistory: selection =>
         {
-            alarmHistory.Filter.Apply(selection);
+            alarmHistory.ApplyFilter(selection);
             AlarmPages.SelectedItem = AlarmHistoryTab;
         });
         var today = new FlyProductionPage(history, ProductionPageKind.Today);
         var daily = new FlyProductionPage(history, ProductionPageKind.Daily);
         var trend = new FlyProductionPage(history, ProductionPageKind.Trend, openDaily: date =>
         {
-            daily.Filter.Date = date;
+            daily.ApplyDate(date);
             ProductionPages.SelectedItem = DailyTab;
         });
         Bind(RealtimePage, live);
@@ -28,7 +28,10 @@ public partial class MainWindow
         Bind(TodayPage, today);
         Bind(DailyPage, daily);
         Bind(TrendPage, trend);
-        Bind(LogPage, new FlyOperationPage(history));
+        var log = new FlyOperationPage(history);
+        Bind(LogPage, log);
+        _historyPreload = [alarmHistory, analysis, daily, trend, log];
+        RetainSelection<FlyAlarmPage.AlarmRow>(RealtimePage, row => row.Alarm);
 
         RealtimePage.PageRequested += NavigateAlarm;
         AlarmHistoryPage.PageRequested += NavigateAlarm;
@@ -37,7 +40,17 @@ public partial class MainWindow
         DailyPage.PageRequested += NavigateProduction;
         TrendPage.PageRequested += NavigateProduction;
 
-        _summaryRefresh.Tick += (_, _) => { live.Query(); today.Query(); UpdateDevice(); };
+        _summaryRefresh.Tick += (_, _) =>
+        {
+            if (RealtimePage.IsVisible && RealtimePage.FindName("Signals") is DataGrid grid)
+            {
+                var selected = (grid.SelectedItem as FlyAlarmPage.AlarmRow)?.Alarm;
+                live.Query();
+                RestoreSelection<FlyAlarmPage.AlarmRow>(grid, selected, row => row.Alarm);
+            }
+            today.Query();
+            UpdateDevice();
+        };
         _summaryRefresh.Start();
         DevicePage.PageVisibilityChanged += visible => { if (visible) UpdateDevice(); };
         UpdateDevice();

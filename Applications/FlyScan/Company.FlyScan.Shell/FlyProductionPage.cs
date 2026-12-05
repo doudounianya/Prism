@@ -85,31 +85,57 @@ internal sealed class FlyProductionPage : HistoryPage
         SelectPointCommand = new DelegateCommand<TrendRow>(row => SelectedItem = row);
     }
 
-    protected override void Refresh()
+    protected override bool RefreshOnShow => IsToday;
+    protected override (long Revision, bool Online) QueryVersion => (History.ProductionRevision, false);
+
+    internal void ApplyDate(DateTime date)
     {
-        var now = History.Now;
-        if (IsToday) Filter.Date = FlyProductionCalendar.DayOf(now).ToDateTime(TimeOnly.MinValue);
+        Filter.Date = date;
+        InvalidateQuery(nameof(Filter));
+    }
+
+    protected override Func<FlyScanHistory, Action> PrepareQuery()
+    {
         if (_kind == ProductionPageKind.Trend)
         {
-            var trend = FlyProductionCalendar.Read(History, ReadDate(Filter.FromDate), ReadDate(Filter.ToDate));
-            int max = Math.Max(1, trend.Max(day => day.Total));
-            Items = trend.Select(day => new TrendRow(day.Date.ToDateTime(TimeOnly.MinValue), day.DayPieces, day.NightPieces,
-                day.DayPieces * 150d / max, day.NightPieces * 150d / max)).ToArray();
-            _selected = null;
-            Range = $"{trend[0].Date:yyyy-MM-dd} 至 {trend[^1].Date:yyyy-MM-dd}";
-            Scale = $"峰值 {trend.Max(day => day.Total):N0} 件";
-            Status = $"合计 {trend.Sum(day => day.Total):N0} 件";
-            return;
+            var first = ReadDate(Filter.FromDate);
+            var last = ReadDate(Filter.ToDate);
+            return history =>
+            {
+                var trend = FlyProductionCalendar.Read(history, first, last);
+                int peak = trend.Max(day => day.Total);
+                int scale = Math.Max(1, peak);
+                var rows = trend.Select(day => new TrendRow(day.Date.ToDateTime(TimeOnly.MinValue), day.DayPieces, day.NightPieces,
+                    day.DayPieces * 150d / scale, day.NightPieces * 150d / scale)).ToArray();
+                return () =>
+                {
+                    Items = rows;
+                    _selected = null;
+                    Range = $"{first:yyyy-MM-dd} 至 {last:yyyy-MM-dd}";
+                    Scale = $"峰值 {peak:N0} 件";
+                    Status = $"合计 {rows.Sum(day => day.Total):N0} 件";
+                };
+            };
         }
 
-        var date = ReadDate(Filter.Date);
-        var data = FlyProductionCalendar.Read(History, date, date)[0];
-        DayRows = data.Hours.Where(hour => hour.DayShift).Select(hour => PeriodRow.From(hour, now)).ToArray();
-        NightRows = data.Hours.Where(hour => !hour.DayShift).Select(hour => PeriodRow.From(hour, now)).ToArray();
-        First = data.Total.ToString("N0");
-        Second = data.DayPieces.ToString("N0");
-        Third = data.NightPieces.ToString("N0");
-        Status = "";
+        var date = IsToday ? FlyProductionCalendar.DayOf(History.Now) : ReadDate(Filter.Date);
+        return history =>
+        {
+            var now = history.Now;
+            var data = FlyProductionCalendar.Read(history, date, date)[0];
+            var dayRows = data.Hours.Where(hour => hour.DayShift).Select(hour => PeriodRow.From(hour, now)).ToArray();
+            var nightRows = data.Hours.Where(hour => !hour.DayShift).Select(hour => PeriodRow.From(hour, now)).ToArray();
+            return () =>
+            {
+                if (IsToday) Filter.Date = date.ToDateTime(TimeOnly.MinValue);
+                DayRows = dayRows;
+                NightRows = nightRows;
+                First = data.Total.ToString("N0");
+                Second = data.DayPieces.ToString("N0");
+                Third = data.NightPieces.ToString("N0");
+                Status = "";
+            };
+        };
     }
 
     private static DateOnly ReadDate(DateTime? value) => value is { } date ? DateOnly.FromDateTime(date) :

@@ -34,6 +34,8 @@ public sealed class FlyScanHistory : IDisposable
     private readonly TimeProvider _clock;
     private string _session = Guid.NewGuid().ToString("N");
     private readonly SqliteConnection _db;
+    private readonly (DateTimeOffset Now, bool Online)? _readState;
+    private readonly CancellationToken _readCancellation;
     private Sample? _last;
 
     public FlyScanHistory(string path, TimeProvider? clock = null)
@@ -84,9 +86,39 @@ public sealed class FlyScanHistory : IDisposable
         }
     }
 
-    public DateTimeOffset Now => _clock.GetUtcNow();
-    public bool Online => _last is { Connected: true } last && last.Session == _session && Now - last.End <= MaxSampleGap;
+    private FlyScanHistory(string path, DateTimeOffset now, bool online, CancellationToken cancellationToken)
+    {
+        _clock = TimeProvider.System;
+        _readState = (now, online);
+        _readCancellation = cancellationToken;
+        _db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path, Mode = SqliteOpenMode.ReadOnly, DefaultTimeout = 3, Pooling = false
+        }.ToString());
+        try { _db.Open(); }
+        catch { _db.Dispose(); throw; }
+    }
+
+    /// <summary>在独立只读连接上预读历史，不占用实时采集使用的 SQLite 连接。</summary>
+    public Task<T> ReadSnapshotAsync<T>(Func<FlyScanHistory, T> read, CancellationToken cancellationToken)
+    {
+        var path = _db.DataSource;
+        var now = Now;
+        var online = Online;
+        return Task.Run(() =>
+        {
+            using var snapshot = new FlyScanHistory(path, now, online, cancellationToken);
+            return read(snapshot);
+        }, cancellationToken);
+    }
+
+    public DateTimeOffset Now => _readState?.Now ?? _clock.GetUtcNow();
+    public bool Online => _readState?.Online ??
+        (_last is { Connected: true } last && last.Session == _session && Now - last.End <= MaxSampleGap);
     public DateTimeOffset? LastConfirmed { get; private set; }
+    public long AlarmRevision { get; private set; }
+    public long ProductionRevision { get; private set; }
+    public long OperationRevision { get; private set; }
 
     public void Observe(bool connected, bool alarm, bool emergency)
     {
@@ -97,7 +129,11 @@ public sealed class FlyScanHistory : IDisposable
         catch (SqliteException)
         {
             // 采样未落盘即中断连续观察。新记录开启新的区间，防止恢复时用旧值补齐缺口。
-            if (_last?.Session == _session) _session = Guid.NewGuid().ToString("N");
+            if (_last?.Session == _session)
+            {
+                _session = Guid.NewGuid().ToString("N");
+                AlarmRevision++;
+            }
             throw;
         }
     }
@@ -117,6 +153,7 @@ public sealed class FlyScanHistory : IDisposable
                     ("$end", now.UtcTicks), ("$id", last.Id));
                 extend.ExecuteNonQuery();
                 _last = last with { End = now };
+                if (!connected || flags != 0) AlarmRevision++;
                 if (connected)
                 {
                     ExtendKnownSpans(_activeAlarms, last.End, now);
@@ -133,6 +170,7 @@ public sealed class FlyScanHistory : IDisposable
         var next = new Sample(id, now, now, _session, connected, flags);
         ApplyObservation(_last, next, _activeAlarms);
         _last = next;
+        AlarmRevision++;
         if (connected) LastConfirmed = now;
     }
 
@@ -146,10 +184,19 @@ public sealed class FlyScanHistory : IDisposable
         if (created)
             WriteOperation(new FlyOperation(time, actor, id.ToString("N"), "工件完成", "两组扫描与下料已确认", "已保存"), tx);
         tx.Commit();
+        if (created)
+        {
+            ProductionRevision++;
+            OperationRevision++;
+        }
         return created;
     }
 
-    public void Record(FlyOperation operation) => WriteOperation(operation, null);
+    public void Record(FlyOperation operation)
+    {
+        WriteOperation(operation, null);
+        OperationRevision++;
+    }
 
     private void WriteOperation(FlyOperation operation, SqliteTransaction? transaction)
     {
@@ -174,8 +221,11 @@ public sealed class FlyScanHistory : IDisposable
         using var reader = cmd.ExecuteReader();
         var rows = new List<FlyOperation>();
         while (reader.Read())
+        {
+            _readCancellation.ThrowIfCancellationRequested();
             rows.Add(new FlyOperation(Date(reader.GetInt64(0)), reader.GetString(1), reader.GetString(2),
                 reader.GetString(3), reader.GetString(4), reader.GetString(5)));
+        }
         return rows;
     }
 
@@ -186,7 +236,11 @@ public sealed class FlyScanHistory : IDisposable
             """, ("$from", from.UtcTicks), ("$to", to.UtcTicks));
         using var reader = cmd.ExecuteReader();
         var rows = new List<CompletedPiece>();
-        while (reader.Read()) rows.Add(new CompletedPiece(Guid.ParseExact(reader.GetString(0), "N"), Date(reader.GetInt64(1))));
+        while (reader.Read())
+        {
+            _readCancellation.ThrowIfCancellationRequested();
+            rows.Add(new CompletedPiece(Guid.ParseExact(reader.GetString(0), "N"), Date(reader.GetInt64(1))));
+        }
         return rows;
     }
 
@@ -211,6 +265,7 @@ public sealed class FlyScanHistory : IDisposable
         Sample? prior = null;
         while (reader.Read())
         {
+            _readCancellation.ThrowIfCancellationRequested();
             var next = Sample.Read(reader);
             ApplyObservation(prior, next, active, gaps, alarms, from);
             prior = next;

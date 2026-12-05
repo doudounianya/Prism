@@ -10,6 +10,11 @@ namespace Company.FlyScan.Shell;
 internal abstract class HistoryPage : INotifyPropertyChanged
 {
     private bool _visible;
+    private bool _opened;
+    private int _filterRevision;
+    private (long Revision, bool Online)? _preloaded;
+    protected virtual bool RefreshOnShow => false;
+    protected abstract (long Revision, bool Online) QueryVersion { get; }
     protected readonly FlyScanHistory History;
     protected bool Visible => _visible;
     public string Status { get; protected set; } = "";
@@ -29,22 +34,61 @@ internal abstract class HistoryPage : INotifyPropertyChanged
     {
         if (_visible == visible) return;
         _visible = visible;
-        if (visible) Query();
-        else Changed();
+        if (visible && (!_opened || RefreshOnShow))
+        {
+            if (_preloaded != QueryVersion) Query();
+            _opened = true;
+            _preloaded = null;
+        }
+        NotifyVisibility();
+    }
+
+    internal async Task PreloadAsync(CancellationToken cancellationToken)
+    {
+        if (_opened) return;
+        var version = QueryVersion;
+        int filterRevision = _filterRevision;
+        try
+        {
+            var apply = await History.ReadSnapshotAsync(PrepareQuery(), cancellationToken);
+            if (cancellationToken.IsCancellationRequested || _opened ||
+                filterRevision != _filterRevision || version != QueryVersion) return;
+            apply();
+            _preloaded = version;
+            Changed();
+        }
+        catch (Exception ex) when (IsQueryError(ex))
+        {
+            System.Diagnostics.Trace.TraceWarning("FlyScan history preload: {0}", ex.Message);
+        }
     }
 
     internal void Query()
     {
         if (!Visible) return;
-        try { Refresh(); }
-        catch (Exception ex) when (ex is SqliteException or ArgumentOutOfRangeException or FormatException or InvalidOperationException)
+        _opened = true;
+        _preloaded = null;
+        try { PrepareQuery()(History)(); }
+        catch (Exception ex) when (IsQueryError(ex))
         {
             Status = ex.Message;
         }
         Changed();
     }
 
-    protected abstract void Refresh();
+    protected void InvalidateQuery(string filterProperty)
+    {
+        _opened = false;
+        _filterRevision++;
+        _preloaded = null;
+        Changed(filterProperty);
+    }
+
+    protected virtual void NotifyVisibility() => Changed(nameof(CanQuery));
+    protected abstract Func<FlyScanHistory, Action> PrepareQuery();
+
+    private static bool IsQueryError(Exception ex) =>
+        ex is SqliteException or ArgumentOutOfRangeException or FormatException or InvalidOperationException;
     protected void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     protected void Changed(params string[] properties)
     {
@@ -172,52 +216,81 @@ internal sealed class FlyAlarmPage : HistoryPage
         });
     }
 
-    protected override void Refresh()
+    protected override bool RefreshOnShow => _live;
+    protected override (long Revision, bool Online) QueryVersion => (History.AlarmRevision, History.Online);
+
+    internal void ApplyFilter(AlarmHistorySelection selection)
     {
-        if (_live)
-        {
-            var now = History.Now;
-            var live = History.LiveAlarms(now);
-            var active = live.Alarms.ToDictionary(item => item.Code);
-            _rows = live.Online
-                ? active.Values.Select(item => AlarmRow.From(item, DateTimeOffset.MinValue, now, false)).ToArray()
-                : new[] { ("CARD", "运动卡告警", "故障"), ("ESTOP", "急停", "急停") }
-                    .Select(item => active.TryGetValue(item.Item1, out var existing)
-                        ? AlarmRow.From(existing, DateTimeOffset.MinValue, now, true)
-                        : AlarmRow.Unknown(item.Item1, item.Item2, item.Item3)).ToArray();
-            if (_selected is AlarmRow previous)
-                _selected = _rows.FirstOrDefault(item => item.Alarm == previous.Alarm);
-            Summary = live.Online ? "运动卡仿真 · 在线" : "运动卡仿真 · 等待可确认反馈";
-            return;
-        }
+        Filter.Apply(selection);
+        InvalidateQuery(nameof(Filter));
+    }
+
+    protected override void NotifyVisibility()
+    {
+        base.NotifyVisibility();
+        Changed(nameof(CanOpenHistory));
+    }
+
+    protected override Func<FlyScanHistory, Action> PrepareQuery()
+    {
+        if (_live) return history => () => RefreshLive(history);
         var range = ParseRange(Filter.FromDate, Filter.FromTime, Filter.ToDate, Filter.ToTime);
-        var report = History.Alarms(range.Item1, range.Item2);
         var keyword = Filter.Keyword.Trim();
         var severity = Filter.Severity.Trim();
-        _pageSize = Math.Clamp(Filter.PageSize, 1, 100);
-        var selected = report.Alarms.Where(item =>
-            (severity.Length == 0 || item.Severity == severity) &&
-            (keyword.Length == 0 || (item.Code + " " + item.Name).Contains(keyword, StringComparison.OrdinalIgnoreCase))).ToArray();
-        _rows = selected.Select(item => AlarmRow.From(item, range.Item1, range.Item2, false)).ToArray();
-        _page = 0;
-        _selected = null;
-        var ranked = selected.GroupBy(item => (item.Code, item.Name))
-            .Select(group => new { group.Key, Starts = group.Count(alarm => alarm.Start >= range.Item1),
-                Seconds = group.Sum(alarm => alarm.KnownDuration(range.Item1, range.Item2).TotalSeconds) }).ToArray();
-        double Metric(int starts, double seconds) => SortBy == "有效时长" ? seconds : starts;
-        double max = Math.Max(1, ranked.Select(item => Metric(item.Starts, item.Seconds)).DefaultIfEmpty().Max());
-        RankedRows = ranked.OrderByDescending(item => Metric(item.Starts, item.Seconds)).ThenBy(item => item.Key.Code, StringComparer.Ordinal)
-            .Select((item, i) => new AlarmRanking(i + 1, item.Key.Code, item.Key.Name, item.Starts, Seconds(item.Seconds),
-                SortBy == "有效时长" ? Seconds(item.Seconds) : $"{item.Starts} 次", Metric(item.Starts, item.Seconds) / max * 100)).ToArray();
-        Ranking = RankedRows.Take(TopCount).ToArray();
-        Data = new AlarmTotals(ranked.Sum(item => item.Starts));
-        Duration = Seconds(ranked.Sum(item => item.Seconds));
-        Uncertain = selected.Count(item => item.Uncertain).ToString();
-        Gaps = report.Gaps.Count.ToString();
-        RangeText = $"{range.Item1.LocalDateTime:yyyy-MM-dd HH:mm:ss} ≤ 时间 < {range.Item2.LocalDateTime:yyyy-MM-dd HH:mm:ss}（本地时间）";
-        Status = $"查到 {_rows.Length} 条飞拍报警。";
-        Summary = $"报警类型 {ranked.Length} · 设备采集缺口 {Gaps}";
-        _applied = (range.Item1, range.Item2, severity);
+        int pageSize = Math.Clamp(Filter.PageSize, 1, 100);
+        bool sortByDuration = SortBy == "有效时长";
+        int topCount = TopCount;
+
+        return history =>
+        {
+            var report = history.Alarms(range.From, range.To);
+            var selected = report.Alarms.Where(item =>
+                (severity.Length == 0 || item.Severity == severity) &&
+                (keyword.Length == 0 || (item.Code + " " + item.Name).Contains(keyword, StringComparison.OrdinalIgnoreCase))).ToArray();
+            var rows = selected.Select(item => AlarmRow.From(item, range.From, range.To, false)).ToArray();
+            var ranked = selected.GroupBy(item => (item.Code, item.Name))
+                .Select(group => new { group.Key, Starts = group.Count(alarm => alarm.Start >= range.From),
+                    Seconds = group.Sum(alarm => alarm.KnownDuration(range.From, range.To).TotalSeconds) }).ToArray();
+            double Metric(int starts, double seconds) => sortByDuration ? seconds : starts;
+            double max = Math.Max(1, ranked.Select(item => Metric(item.Starts, item.Seconds)).DefaultIfEmpty().Max());
+            var ranking = ranked.OrderByDescending(item => Metric(item.Starts, item.Seconds)).ThenBy(item => item.Key.Code, StringComparer.Ordinal)
+                .Select((item, i) => new AlarmRanking(i + 1, item.Key.Code, item.Key.Name, item.Starts, Seconds(item.Seconds),
+                    sortByDuration ? Seconds(item.Seconds) : $"{item.Starts} 次", Metric(item.Starts, item.Seconds) / max * 100)).ToArray();
+            int unclear = selected.Count(item => item.Uncertain);
+            return () =>
+            {
+                _rows = rows;
+                _pageSize = pageSize;
+                _page = 0;
+                _selected = null;
+                RankedRows = ranking;
+                Ranking = ranking.Take(topCount).ToArray();
+                Data = new AlarmTotals(ranked.Sum(item => item.Starts));
+                Duration = Seconds(ranked.Sum(item => item.Seconds));
+                Uncertain = unclear.ToString();
+                Gaps = report.Gaps.Count.ToString();
+                RangeText = $"{range.From.LocalDateTime:yyyy-MM-dd HH:mm:ss} ≤ 时间 < {range.To.LocalDateTime:yyyy-MM-dd HH:mm:ss}（本地时间）";
+                Status = $"查到 {_rows.Length} 条飞拍报警。";
+                Summary = $"报警类型 {ranked.Length} · 设备采集缺口 {Gaps}";
+                _applied = (range.From, range.To, severity);
+            };
+        };
+    }
+
+    private void RefreshLive(FlyScanHistory history)
+    {
+        var now = history.Now;
+        var live = history.LiveAlarms(now);
+        var active = live.Alarms.ToDictionary(item => item.Code);
+        _rows = live.Online
+            ? active.Values.Select(item => AlarmRow.From(item, DateTimeOffset.MinValue, now, false)).ToArray()
+            : new[] { ("CARD", "运动卡告警", "故障"), ("ESTOP", "急停", "急停") }
+                .Select(item => active.TryGetValue(item.Item1, out var existing)
+                    ? AlarmRow.From(existing, DateTimeOffset.MinValue, now, true)
+                    : AlarmRow.Unknown(item.Item1, item.Item2, item.Item3)).ToArray();
+        if (_selected is AlarmRow previous)
+            _selected = _rows.FirstOrDefault(item => item.Alarm == previous.Alarm);
+        Summary = live.Online ? "运动卡仿真 · 在线" : "运动卡仿真 · 等待可确认反馈";
     }
 
     internal static string Seconds(double seconds) => $"{seconds:0.###} s";
@@ -281,12 +354,23 @@ internal sealed class FlyOperationPage : HistoryPage
         NextCommand = new DelegateCommand(() => { if (CanNext) { _page++; Changed(); } });
     }
 
-    protected override void Refresh()
+    protected override (long Revision, bool Online) QueryVersion => (History.OperationRevision, false);
+
+    protected override Func<FlyScanHistory, Action> PrepareQuery()
     {
         var range = ParseRange(FromDate, "00:00:00", ToDate?.AddDays(1), "00:00:00");
-        _rows = History.Operations(range.From, range.To, UserName.Trim(), Keyword.Trim());
-        _page = 0;
-        Status = $"查到 {_rows.Count} 条飞拍操作记录。";
+        var user = UserName.Trim();
+        var keyword = Keyword.Trim();
+        return history =>
+        {
+            var rows = history.Operations(range.From, range.To, user, keyword);
+            return () =>
+            {
+                _rows = rows;
+                _page = 0;
+                Status = $"查到 {_rows.Count} 条飞拍操作记录。";
+            };
+        };
     }
 
     internal sealed record LogRow(string Time, string UserName, string Device, string ComponentName,

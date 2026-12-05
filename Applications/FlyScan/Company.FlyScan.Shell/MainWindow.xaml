@@ -10,8 +10,8 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Company.Hmi.Presentation;component/WorkspaceChrome.xaml"/>
             </ResourceDictionary.MergedDictionaries>
-            <ControlTemplate x:Key="PageContent" TargetType="TabControl">
-                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+            <ControlTemplate x:Key="PageContent" TargetType="{x:Type local:ResidentTabControl}">
+                <Grid x:Name="PART_ResidentPages" ClipToBounds="True"/>
             </ControlTemplate>
             <Style x:Key="WorkspaceTab" TargetType="TabItem" BasedOn="{StaticResource WorkspaceNavigationItem}">
                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -71,12 +71,12 @@
                 </WrapPanel>
             </Expander>
         </Border>
-        <TabControl x:Name="Pages" ItemContainerStyle="{StaticResource WorkspaceTab}">
-            <TabControl.ItemsPanel>
+        <local:ResidentTabControl x:Name="Pages" ItemContainerStyle="{StaticResource WorkspaceTab}">
+            <local:ResidentTabControl.ItemsPanel>
                 <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
-            </TabControl.ItemsPanel>
-            <TabControl.Template>
-                <ControlTemplate TargetType="TabControl">
+            </local:ResidentTabControl.ItemsPanel>
+            <local:ResidentTabControl.Template>
+                <ControlTemplate TargetType="{x:Type local:ResidentTabControl}">
                     <DockPanel KeyboardNavigation.TabNavigation="Local">
                         <hmi:WorkspaceHeader x:Name="Header" DockPanel.Dock="Top" ProductTitle="飞拍" ProductDetail="仿真"
                                              ModeText="{Binding ModeDisplay.ModeText, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"
@@ -103,32 +103,32 @@
                                            Foreground="#526985" FontSize="14" VerticalAlignment="Center" Margin="18,0,6,0"/>
                             </hmi:WorkspaceHeader.AccountContent>
                         </hmi:WorkspaceHeader>
-                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" ClipToBounds="True"/>
+                        <Grid x:Name="PART_ResidentPages" ClipToBounds="True"/>
                     </DockPanel>
                 </ControlTemplate>
-            </TabControl.Template>
+            </local:ResidentTabControl.Template>
             <TabItem x:Name="DeviceTab" Header="设备监控"><hmi:DeviceMonitorView x:Name="DevicePage"/></TabItem>
             <TabItem x:Name="ModeTab" Header="模式控制"><hmi:ModeControlView x:Name="ModePage" /></TabItem>
             <TabItem x:Name="IoTab" Header="IO监控"><hmi:IoMonitorView x:Name="IoPage" /></TabItem>
             <TabItem x:Name="ParametersTab" Header="参数设置">
-                <TabControl x:Name="ParameterPages" Template="{StaticResource PageContent}">
+                <local:ResidentTabControl x:Name="ParameterPages" Template="{StaticResource PageContent}">
                     <TabItem x:Name="AxisTab"><hmi:AxisParameterView x:Name="AxisPage"/></TabItem>
                     <TabItem x:Name="CylinderTab"><hmi:CylinderParameterView x:Name="CylinderPage"/></TabItem>
-                </TabControl>
+                </local:ResidentTabControl>
             </TabItem>
             <TabItem x:Name="AlarmsTab" Header="报警监控">
-                <TabControl x:Name="AlarmPages" Template="{StaticResource PageContent}">
+                <local:ResidentTabControl x:Name="AlarmPages" Template="{StaticResource PageContent}">
                     <TabItem x:Name="RealtimeTab"><hmi:RealtimeAlarmView x:Name="RealtimePage"/></TabItem>
                     <TabItem x:Name="AlarmHistoryTab"><hmi:AlarmHistoryView x:Name="AlarmHistoryPage"/></TabItem>
                     <TabItem x:Name="AlarmAnalysisTab"><hmi:AlarmAnalysisView x:Name="AlarmAnalysisPage"/></TabItem>
-                </TabControl>
+                </local:ResidentTabControl>
             </TabItem>
             <TabItem x:Name="ProductionTab" Header="生产数据">
-                <TabControl x:Name="ProductionPages" Template="{StaticResource PageContent}">
+                <local:ResidentTabControl x:Name="ProductionPages" Template="{StaticResource PageContent}">
                     <TabItem x:Name="TodayTab"><hmi:ProductionTodayView x:Name="TodayPage"/></TabItem>
                     <TabItem x:Name="DailyTab"><hmi:ProductionDailyView x:Name="DailyPage"/></TabItem>
                     <TabItem x:Name="TrendTab"><hmi:ProductionTrendView x:Name="TrendPage"/></TabItem>
-                </TabControl>
+                </local:ResidentTabControl>
             </TabItem>
             <TabItem x:Name="FlyScanTab" Header="工艺参数">
                 <hmi:ProcessWorkspace><local:FlyScanPage x:Name="ScanPage"/></hmi:ProcessWorkspace>
@@ -160,6 +160,6 @@
                     </hmi:SettingsPage.AccountContent>
                 </hmi:SettingsPage>
             </TabItem>
-        </TabControl>
+        </local:ResidentTabControl>
     </DockPanel>
 </Window>
