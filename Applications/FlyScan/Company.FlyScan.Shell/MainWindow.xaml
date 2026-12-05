@@ -72,65 +72,37 @@
             </Expander>
         </Border>
         <TabControl x:Name="Pages" ItemContainerStyle="{StaticResource WorkspaceTab}">
+            <TabControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+            </TabControl.ItemsPanel>
             <TabControl.Template>
                 <ControlTemplate TargetType="TabControl">
                     <DockPanel KeyboardNavigation.TabNavigation="Local">
-                        <Border DockPanel.Dock="Top" Style="{StaticResource WorkspaceHeaderFrame}">
-                            <StackPanel>
-                                <Grid MinHeight="76">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,22,0">
-                                        <TextBlock Text="飞拍" Style="{StaticResource WorkspaceProductTitle}"/>
-                                        <TextBlock Text="仿真" Style="{StaticResource WorkspaceProductDetail}"/>
-                                    </StackPanel>
-                                    <WrapPanel Grid.Column="1" IsItemsHost="True" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="2" Text="{Binding Machine.Actor, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"
-                                               Foreground="#526985" FontSize="14" VerticalAlignment="Center" Margin="18,0,6,0"/>
-                                </Grid>
-                                <Border Style="{StaticResource WorkspaceStatusBar}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock x:Name="EquipmentMode" Style="{StaticResource WorkspaceStatusText}" Margin="0,0,24,0"
-                                                       Text="{Binding ModeDisplay.ModeText, RelativeSource={RelativeSource AncestorType=local:MainWindow}, StringFormat=本机模式　{0}}"/>
-                                            <TextBlock x:Name="EquipmentState" Style="{StaticResource WorkspaceStatusText}" Margin="0,0,24,0"
-                                                       Text="{Binding ModeDisplay.StatusText, RelativeSource={RelativeSource AncestorType=local:MainWindow}, StringFormat=本机状态　{0}}"/>
-                                            <TextBlock x:Name="CardConnection">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource WorkspaceStatusText}">
-                                                        <Setter Property="Text" Value="运动卡通讯　断开"/>
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding ScanConnectionInput.IsChecked, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
-                                                                <Setter Property="Text" Value="运动卡通讯　正常"/>
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </StackPanel>
-                                        <TextBlock x:Name="ParameterAccess" Grid.Column="1" FontSize="13" Margin="16,0,0,0">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource WorkspaceStatusText}">
-                                                    <Setter Property="Text" Value="参数只读"/>
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Machine.CanAdjust, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
-                                                            <Setter Property="Text" Value="手动调试 · 参数可操作"/>
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
-                        </Border>
+                        <hmi:WorkspaceHeader x:Name="Header" DockPanel.Dock="Top" ProductTitle="飞拍" ProductDetail="仿真"
+                                             ModeText="{Binding ModeDisplay.ModeText, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"
+                                             StateText="{Binding ModeDisplay.StatusText, RelativeSource={RelativeSource AncestorType=local:MainWindow}}">
+                            <hmi:WorkspaceHeader.Style>
+                                <Style TargetType="{x:Type hmi:WorkspaceHeader}">
+                                    <Setter Property="ConnectionText" Value="运动卡通讯　断开"/>
+                                    <Setter Property="PermissionText" Value="参数只读"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ScanConnectionInput.IsChecked, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
+                                            <Setter Property="ConnectionText" Value="运动卡通讯　正常"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Machine.CanAdjust, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
+                                            <Setter Property="PermissionText" Value="手动调试 · 参数可操作"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </hmi:WorkspaceHeader.Style>
+                            <hmi:WorkspaceHeader.NavigationContent>
+                                <ItemsPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </hmi:WorkspaceHeader.NavigationContent>
+                            <hmi:WorkspaceHeader.AccountContent>
+                                <TextBlock Text="{Binding Machine.Actor, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"
+                                           Foreground="#526985" FontSize="14" VerticalAlignment="Center" Margin="18,0,6,0"/>
+                            </hmi:WorkspaceHeader.AccountContent>
+                        </hmi:WorkspaceHeader>
                         <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" ClipToBounds="True"/>
                     </DockPanel>
                 </ControlTemplate>

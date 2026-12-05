@@ -5,6 +5,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:share="clr-namespace:Company.PlcHmi.Shared.Prism;assembly=Company.PlcHmi.Shared"
              xmlns:prism="http://prismlibrary.com/"
+             xmlns:hmi="clr-namespace:Company.Hmi.Presentation;assembly=Company.Hmi.Presentation"
              xmlns:ui="clr-namespace:Company.PlcHmi.Main.Presentation"
              prism:ViewModelLocator.AutoWireViewModel="True"
              mc:Ignorable="d" Background="#F0F5FB" FontFamily="Segoe UI, Microsoft YaHei" FontSize="15"
@@ -16,37 +17,23 @@
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Border Style="{StaticResource WorkspaceHeaderFrame}">
-            <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="38"/></Grid.RowDefinitions>
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,22,0">
-                        <TextBlock Text="ENOVIX 单平台焊接" Style="{StaticResource WorkspaceProductTitle}"/>
-                        <TextBlock Text="POC 1/4 · 单平台" Style="{StaticResource WorkspaceProductDetail}"/>
-                    </StackPanel>
-                    <ContentControl Grid.Column="1" VerticalAlignment="Center" prism:RegionManager.RegionName="{x:Static share:RegionNames.MenuRegion}"/>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="{Binding AccountText}" Command="{Binding AccountCommand}" ToolTip="{Binding AccountToolTip}"
-                                FontSize="14" Foreground="#526985" Background="Transparent" BorderThickness="0" Margin="12,0,0,0" Padding="6"/>
-                        <Button Content="退出登录" Command="{Binding SignOutCommand}" FontSize="14" Padding="10,6" Margin="8,0,0,0">
-                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsLoggedIn}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
-                        </Button>
-                    </StackPanel>
-                </Grid>
-                <Border Grid.Row="1" Style="{StaticResource WorkspaceStatusBar}">
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding EquipmentModeText,StringFormat=本机模式　{0}}" Style="{StaticResource WorkspaceStatusText}" Margin="0,0,24,0" ToolTip="{Binding ModeReadoutHint}"/>
-                            <TextBlock Text="{Binding EquipmentStateText,StringFormat=本机状态　{0}}" Style="{StaticResource WorkspaceStatusText}" Margin="0,0,24,0" ToolTip="{Binding ModeReadoutHint}"/>
-                            <TextBlock Text="{Binding PlcFeedbackText}" ToolTip="{Binding StatusText}" Style="{StaticResource WorkspaceStatusText}"/>
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Text="{Binding PermissionText}" Style="{StaticResource WorkspaceStatusText}" FontSize="13" Margin="16,0,0,0"/>
-                    </Grid>
-                </Border>
-            </Grid>
-        </Border>
+        <hmi:WorkspaceHeader ProductTitle="ENOVIX 单平台焊接" ProductDetail="POC 1/4 · 单平台"
+                             ModeText="{Binding EquipmentModeText}" StateText="{Binding EquipmentStateText}"
+                             ModeHint="{Binding ModeReadoutHint}" ConnectionText="{Binding PlcFeedbackText}"
+                             ConnectionHint="{Binding StatusText}" PermissionText="{Binding PermissionText}">
+            <hmi:WorkspaceHeader.NavigationContent>
+                <ContentControl VerticalAlignment="Center" prism:RegionManager.RegionName="{x:Static share:RegionNames.MenuRegion}"/>
+            </hmi:WorkspaceHeader.NavigationContent>
+            <hmi:WorkspaceHeader.AccountContent>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="{Binding AccountText}" Command="{Binding AccountCommand}" ToolTip="{Binding AccountToolTip}"
+                            FontSize="14" Foreground="#526985" Background="Transparent" BorderThickness="0" Margin="12,0,0,0" Padding="6"/>
+                    <Button Content="退出登录" Command="{Binding SignOutCommand}" FontSize="14" Padding="10,6" Margin="8,0,0,0">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsLoggedIn}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Button.Style>
+                    </Button>
+                </StackPanel>
+            </hmi:WorkspaceHeader.AccountContent>
+        </hmi:WorkspaceHeader>
         <ui:ResidentWorkspaceHost x:Name="Workspace" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                                   prism:RegionManager.RegionName="{x:Static share:RegionNames.WorkspaceRegion}">
             <ui:ResidentWorkspaceHost.Template><ControlTemplate TargetType="ui:ResidentWorkspaceHost"><Grid x:Name="PART_Pages" ClipToBounds="True"/></ControlTemplate></ui:ResidentWorkspaceHost.Template>

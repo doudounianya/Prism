@@ -165,6 +165,9 @@ internal static partial class Program
                 await VerifyDesktopRollback(window, container, session, opcua!, mode);
             else if (opcua is not null)
             {
+                await Wait(() => Walk<FrameworkElement>(window).Any(view =>
+                        view.GetType().FullName == "Company.Hmi.Presentation.WorkspaceHeader" && view.IsVisible),
+                    "PLC HMI displays the shared workspace header");
                 await VerifyOpcUa(window, container.Resolve<IPlcRuntime>(), opcua,
                     extraIoGroup: opcua.SharedIo is not null, secondIo: secondIo);
                 await VerifyAccountViews(window, session, container.Resolve<IUserAccountService>(), secret);

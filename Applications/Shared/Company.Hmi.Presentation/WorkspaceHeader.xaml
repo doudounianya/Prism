@@ -1,0 +1,45 @@
+<UserControl x:Class="Company.Hmi.Presentation.WorkspaceHeader" x:Name="Header"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/Company.Hmi.Presentation;component/WorkspaceChrome.xaml"/>
+    </UserControl.Resources>
+    <Border Style="{StaticResource WorkspaceHeaderFrame}">
+        <StackPanel>
+            <Grid MinHeight="76">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,22,0">
+                    <TextBlock Text="{Binding ProductTitle, ElementName=Header}" Style="{StaticResource WorkspaceProductTitle}"/>
+                    <TextBlock Text="{Binding ProductDetail, ElementName=Header}" Style="{StaticResource WorkspaceProductDetail}"/>
+                </StackPanel>
+                <ContentPresenter Grid.Column="1" VerticalAlignment="Center"
+                                  Content="{Binding NavigationContent, ElementName=Header}"/>
+                <ContentPresenter Grid.Column="2" VerticalAlignment="Center"
+                                  Content="{Binding AccountContent, ElementName=Header}"/>
+            </Grid>
+            <Border Style="{StaticResource WorkspaceStatusBar}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="EquipmentMode" Text="{Binding ModeText, ElementName=Header, StringFormat=本机模式　{0}}"
+                                   ToolTip="{Binding ModeHint, ElementName=Header}" Style="{StaticResource WorkspaceStatusText}" Margin="0,0,24,0"/>
+                        <TextBlock x:Name="EquipmentState" Text="{Binding StateText, ElementName=Header, StringFormat=本机状态　{0}}"
+                                   ToolTip="{Binding ModeHint, ElementName=Header}" Style="{StaticResource WorkspaceStatusText}" Margin="0,0,24,0"/>
+                        <TextBlock x:Name="CardConnection" Text="{Binding ConnectionText, ElementName=Header}"
+                                   ToolTip="{Binding ConnectionHint, ElementName=Header}" Style="{StaticResource WorkspaceStatusText}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="ParameterAccess" Grid.Column="1" Text="{Binding PermissionText, ElementName=Header}"
+                               Style="{StaticResource WorkspaceStatusText}" FontSize="13" Margin="16,0,0,0"/>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

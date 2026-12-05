@@ -72,7 +72,8 @@ internal static partial class Program
         var pages = Named<TabControl>("Pages");
         var parameterPages = Named<TabControl>("ParameterPages");
         var diagnostics = Named<Expander>("SimulationDiagnostics");
-        TextBlock StatusText(string name) => (TextBlock)pages.Template.FindName(name, pages);
+        var header = (FrameworkElement)pages.Template.FindName("Header", pages);
+        TextBlock StatusText(string name) => (TextBlock)header.FindName(name);
         Check(!diagnostics.IsExpanded && pages.Items.Count == 10 && !Named<TabItem>("MesTab").IsEnabled,
             "HMI navigation and collapsed simulation diagnostics are available at startup");
         Check(StatusText("CardConnection").Text == "运动卡通讯　正常", "status bar shows the initial scan connection");
