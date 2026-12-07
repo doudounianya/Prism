@@ -1,30 +1,32 @@
-using Company.FlyScan.Device;
-using System.IO;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Company.FlyScan.Runtime;
+namespace Company.FlyScan.Device;
 
-public sealed record SimulatedCylinderDefinition(int Number, string Name, CylinderIo Io)
+public sealed record CylinderDefinition(int Number, string Name, CylinderIo Io)
 {
     public override string ToString() => Name;
 }
 
-internal static class SimulatedCylinderConfiguration
+public static class CylinderIoConfiguration
 {
-    internal const int MaxNumber = 16;
-    internal const uint MaxBank = 4095;
-
-    internal static IReadOnlyList<SimulatedCylinderDefinition> Load(string? path)
+    public const int MaxNumber = 16;
+    private const uint MaxBank = 4095;
+    public const uint ReservedBankCount = 2;
+    private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)
     {
-        // 保留未提供气缸配置的既有仿真调用。
-        if (path is null) return [new(1, "仿真双作用气缸", new(2, 0, 1, 0, 1))];
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
 
-        var document = SimulationJson.Read<Profile>(path);
+    public static IReadOnlyList<CylinderDefinition> Load(string path)
+    {
+        var document = JsonSerializer.Deserialize<Profile>(File.ReadAllText(path), Format)
+            ?? throw new InvalidDataException("气缸配置为空。");
         var entries = document.Cylinders ?? throw new InvalidDataException("气缸配置缺少气缸清单。");
         var numbers = new HashSet<int>();
         var inputs = new HashSet<CylinderIoPoint>();
         var outputs = new HashSet<CylinderIoPoint>();
-        var cylinders = new List<SimulatedCylinderDefinition>();
+        var cylinders = new List<CylinderDefinition>();
         foreach (var entry in entries)
         {
             if (entry is null || string.IsNullOrWhiteSpace(entry.Name) ||
@@ -42,9 +44,9 @@ internal static class SimulatedCylinderConfiguration
 
     private static CylinderIoPoint AddPoint(Point? definition, HashSet<CylinderIoPoint> points, string type, int number)
     {
-        if (definition is null || definition.Bank is <= SimulatedMachine.GeneralIoBank or > MaxBank ||
+        if (definition is null || definition.Bank is < ReservedBankCount or > MaxBank ||
             definition.Bit is < 0 or > 15)
-            throw new InvalidDataException($"气缸 {number} 的 {type} 点位无效。仿真组 0、1 已保留给扫描握手和通用 IO。");
+            throw new InvalidDataException($"气缸 {number} 的 {type} 点位无效。FlyScan IO 组 0、1 已保留给扫描握手和通用 IO。");
         var point = new CylinderIoPoint(definition.Bank, definition.Bit);
         if (!points.Add(point))
             throw new InvalidDataException($"气缸 {number} 的 {type}[{point.Bank}].{point.Bit:00} 点位重复。");

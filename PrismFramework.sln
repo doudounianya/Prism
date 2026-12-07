@@ -67,6 +67,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Company.FlyScan.Runtime", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Company.FlyScan.Device", "Applications\FlyScan\Company.FlyScan.Device\Company.FlyScan.Device.csproj", "{16AA4624-559C-48C4-B0F5-BF208E66601A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Company.FlyScan.Inovance", "Applications\FlyScan\Company.FlyScan.Inovance\Company.FlyScan.Inovance.csproj", "{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -418,15 +420,25 @@ Global
 		{EFD91A10-6E40-534F-B2DF-EE5001BFD5B5}.FlyScanRelease|Any CPU.ActiveCfg = Release|Any CPU
 		{EFD91A10-6E40-534F-B2DF-EE5001BFD5B5}.FlyScanRelease|Any CPU.Build.0 = Release|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.Debug|x64.ActiveCfg = Debug|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.Debug|x86.ActiveCfg = Debug|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.Release|x64.ActiveCfg = Release|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.Release|x64.ActiveCfg = Release|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.Release|x86.ActiveCfg = Release|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.Release|x86.ActiveCfg = Release|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.FlyScanDebug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.FlyScanDebug|Any CPU.ActiveCfg = Debug|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.FlyScanDebug|Any CPU.Build.0 = Debug|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.FlyScanDebug|Any CPU.Build.0 = Debug|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.FlyScanRelease|Any CPU.ActiveCfg = Release|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.FlyScanRelease|Any CPU.ActiveCfg = Release|Any CPU
 		{16AA4624-559C-48C4-B0F5-BF208E66601A}.FlyScanRelease|Any CPU.Build.0 = Release|Any CPU
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E}.FlyScanRelease|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -460,6 +472,7 @@ Global
 		{58440EC5-6A7F-5B5A-8815-EC99BDD63DED} = {33B987B2-17F8-4D8B-B889-515D324C8E50}
 		{EFD91A10-6E40-534F-B2DF-EE5001BFD5B5} = {73AAABD8-2685-5346-82A7-3AA1BD873948}
 		{16AA4624-559C-48C4-B0F5-BF208E66601A} = {73AAABD8-2685-5346-82A7-3AA1BD873948}
+		{2C7C93B5-746D-4ED2-8A5E-D63FCDA1626E} = {73AAABD8-2685-5346-82A7-3AA1BD873948}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {2429A2A6-235B-41E0-B36E-84C4A38FD60A}

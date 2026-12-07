@@ -29,7 +29,7 @@ for area in ('Framework', 'Hardware', 'Applications', 'Company.Shell'):
             desktop=any('WindowsDesktop' in e.get('Include','') for e in xml.iter('FrameworkReference')))
 backend = {'Company.Core','Company.Logger','Company.Database','Company.Database.SqlSugar','Company.Platform.Services',
            'Company.Platform.Shared','Company.PlcHmi.Shared','Company.PlcHmi.Plc','Company.PlcHmi.Persistence',
-           'Company.Hmi.Contracts','Company.FlyScan.Runtime','Company.FlyScan.Device'}
+           'Company.Hmi.Contracts','Company.FlyScan.Runtime','Company.FlyScan.Device','Company.FlyScan.Inovance'}
 for p in projects.values():
     if p['path'].startswith('Hardware/'): backend.add(p['name'])
 

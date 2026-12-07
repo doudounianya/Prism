@@ -29,7 +29,7 @@ FULL_OFFLINE_CHECKS = {
     "source-snapshot", "architecture", "h0", "package-verifier", "build-debug", "build-release", "build-warning-baseline",
     "build-flyscan-debug",
     "Headless.Smoke", "Platform.Smoke", "HmiAuthorization.Smoke", "Runtime.Smoke",
-    "Motion.Configuration.Smoke", "FlyScan.Workflow.Smoke", "SharedIo.Smoke", "SharedControlPages.Smoke",
+    "Motion.Configuration.Smoke", "FlyScan.Workflow.Smoke", "FlyScan.Cylinders.Smoke", "SharedIo.Smoke", "SharedControlPages.Smoke",
     "flyscan-package-recovery", "flyscan-upgrade-and-rollback", "build-plc-history-probe",
     "plc-history-and-rollback", "plc-desktop-and-rollback", "plc-opcua-loopback",
     "plc-parameter-permissions", "plc-mode-operations", "plc-lifecycle",
@@ -232,6 +232,7 @@ def verify_source(results, output, restore_source, desktop, full_offline, mysql_
             "Runtime.Smoke": [str(output / "runtime.json")],
             "Motion.Configuration.Smoke": ["examples/Motion/FlyScan.13Axes.json", str(output / "motion.json")],
             "FlyScan.Workflow.Smoke": [str(output / "workflow")],
+            "FlyScan.Cylinders.Smoke": ["examples/Motion/FlyScan.Cylinders.json"],
             "SharedIo.Smoke": [str(output / "shared-io")],
             "SharedControlPages.Smoke": [str(output / "shared-control")],
         }

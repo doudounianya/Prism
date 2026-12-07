@@ -8,7 +8,7 @@ public sealed partial class SimulatedMachine
     private static readonly TimeSpan PhysicalTravel = TimeSpan.FromMilliseconds(160);
     private readonly Dictionary<int, CylinderInstance> _cylinders;
 
-    public IReadOnlyList<SimulatedCylinderDefinition> Cylinders { get; }
+    public IReadOnlyList<CylinderDefinition> Cylinders { get; }
     public CylinderFeedback ReadCylinder(int number) => _cylinders[number].Block.Feedback;
     public CylinderSettings ReadCylinderSettings(int number) => _cylinders[number].Block.Settings;
     public bool CylinderSensorsEnabled(int number) => _cylinders[number].SimulateSensors;
@@ -17,7 +17,7 @@ public sealed partial class SimulatedMachine
         cylinder.Block.Feedback.Alarm == CylinderAlarm.None ? flags : flags | FlyScanHistory.CylinderAlarmBit(cylinder.Definition.Number));
     public event EventHandler? CylinderChanged;
 
-    private CylinderInstance CreateCylinder(SimulatedCylinderDefinition definition, string? firstSettingsPath)
+    private CylinderInstance CreateCylinder(CylinderDefinition definition, string? firstSettingsPath)
     {
         var path = SimulatedCylinderSettings.PathFor(firstSettingsPath, definition.Number);
         var settings = SimulatedCylinderSettings.Load(path, out var message);
@@ -116,10 +116,10 @@ public sealed partial class SimulatedMachine
             _simulation.SetInput(io.ExtendInput.Bank, io.ExtendInput.Bit, next.Extend)) cylinder.InjectedSensors = next;
     }
 
-    private sealed class CylinderInstance(SimulatedCylinderDefinition definition, CylinderFunctionBlock block,
+    private sealed class CylinderInstance(CylinderDefinition definition, CylinderFunctionBlock block,
         string? settingsPath, string? settingsMessage)
     {
-        public SimulatedCylinderDefinition Definition { get; } = definition;
+        public CylinderDefinition Definition { get; } = definition;
         public CylinderFunctionBlock Block { get; } = block;
         public string? SettingsPath { get; } = settingsPath;
         public string? SettingsMessage { get; set; } = settingsMessage;

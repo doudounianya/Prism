@@ -1,3 +1,4 @@
+using Company.FlyScan.Device;
 using Microsoft.Data.Sqlite;
 using System.IO;
 
@@ -27,7 +28,7 @@ public sealed class FlyScanHistory : IDisposable
 {
     private static readonly (string Code, string Name, string Severity, int Bit)[] Definitions =
         [("CARD", "运动卡告警", "故障", 1), ("ESTOP", "急停", "急停", 2),
-         .. Enumerable.Range(1, SimulatedCylinderConfiguration.MaxNumber).Select(number =>
+         .. Enumerable.Range(1, CylinderIoConfiguration.MaxNumber).Select(number =>
              (number == 1 ? "CYLINDER" : $"CYLINDER.{number:00}", $"气缸 {number:00} 报警", "故障", CylinderAlarmBit(number)))];
 
     internal static int CylinderAlarmBit(int number) => 1 << (number + 1);
@@ -44,7 +45,7 @@ public sealed class FlyScanHistory : IDisposable
     private readonly CancellationToken _readCancellation;
     private Sample? _last;
 
-    public FlyScanHistory(string path, TimeProvider? clock = null, IReadOnlyList<SimulatedCylinderDefinition>? cylinders = null)
+    public FlyScanHistory(string path, TimeProvider? clock = null, IReadOnlyList<CylinderDefinition>? cylinders = null)
     {
         _clock = clock ?? TimeProvider.System;
         int visible = 3;

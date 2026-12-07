@@ -88,7 +88,7 @@ public sealed class CylinderFunctionBlock
 
     public bool TryStart(CylinderDirection direction)
     {
-        if (_moving is not null || _alarm != CylinderAlarm.None || _clearRequired) return false;
+        if (!Enum.IsDefined(direction) || _moving is not null || _alarm != CylinderAlarm.None || _clearRequired) return false;
         var before = Read();
         if (!before.Ready || InputsConflict(before)) return false;
         if (!ClearOutputs() || !Write(_io.Output(direction), true) ||
@@ -110,8 +110,9 @@ public sealed class CylinderFunctionBlock
 
     public bool TryReset()
     {
-        if (_moving is not null || !Feedback.Ready ||
-            (!Settings.VirtualSensor && Feedback is { RetractInput: true, ExtendInput: true })) return false;
+        if (_moving is not null) return false;
+        var io = Read();
+        if (!io.Ready || InputsConflict(io)) return false;
         if (!ClearOutputs())
         {
             Latch(CylinderAlarm.OutputFault, connected: true);
@@ -121,6 +122,22 @@ public sealed class CylinderFunctionBlock
         _alarm = CylinderAlarm.None;
         Publish(Read());
         return true;
+    }
+
+    internal bool ObserveIdle()
+    {
+        var io = Read();
+        if (InputsConflict(io)) _alarm = CylinderAlarm.ConflictingInputs;
+        Publish(io);
+        return io is { Ready: true, RetractOutput: false, ExtendOutput: false };
+    }
+
+    internal bool TryDeactivate()
+    {
+        Stop(connected: true);
+        if (_clearRequired) _alarm = CylinderAlarm.OutputFault;
+        Publish(Read());
+        return !_clearRequired;
     }
 
     public void Tick(bool connected, bool allowMotion)
@@ -246,7 +263,9 @@ public sealed class CylinderFunctionBlock
     {
         bool retract = Write(_io.RetractOutput, false);
         bool extend = Write(_io.ExtendOutput, false);
-        _clearRequired = !retract || !extend || Read() is not { RetractOutput: false, ExtendOutput: false };
+        var outputs = _device.ReadDigitalPoints(input: false);
+        _clearRequired = !retract || !extend || ReadBit(outputs, _io.RetractOutput) != false ||
+            ReadBit(outputs, _io.ExtendOutput) != false;
         return !_clearRequired;
     }
 

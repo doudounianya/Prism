@@ -1,10 +1,11 @@
+using Company.FlyScan.Device;
 using Company.Hardware.ControlCard;
 
 namespace Company.FlyScan.Runtime;
 
 public sealed partial class SimulatedMachine
 {
-    internal const uint GeneralIoBank = 1;
+    internal const uint GeneralIoBank = CylinderIoConfiguration.ReservedBankCount - 1;
     private SimulatedMotionCard? _sampleIo;
     internal event EventHandler? GeneralIoChanged;
 

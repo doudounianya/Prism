@@ -280,7 +280,9 @@ public sealed partial class INOVANCEControlCard : MotionControllerBase
             if (states.Count != checked(count * 16)) throw new InvalidOperationException("IO 状态点数与配置不一致。");
             if (count == 0) return true;
             short[] words = new short[count];
-            Success(input ? api.IMC_GetEcatPackDi(Handle(), 0, words, checked((short)count)) : api.IMC_GetEcatPackDo(Handle(), 0, words, checked((short)count)), input ? "读取 DI 组" : "读取 DO 组");
+            ulong handle = Handle();
+            RequireOperationalIoBus(handle);
+            Success(input ? api.IMC_GetEcatPackDi(handle, 0, words, checked((short)count)) : api.IMC_GetEcatPackDo(handle, 0, words, checked((short)count)), input ? "读取 DI 组" : "读取 DO 组");
             var now = CurrentTime;
             for (int group = 0; group < count; group++)
                 for (int bit = 0; bit < 16; bit++)
@@ -298,7 +300,18 @@ public sealed partial class INOVANCEControlCard : MotionControllerBase
     {
         ArgumentNullException.ThrowIfNull(point);
         short index = OutputIndex(Configuration.OutputBankCount, point.Bank, point.Bit);
-        Success(api.IMC_SetEcatDoBit(Handle(), index, value ? (short)1 : (short)0), "请求 DO 输出"); return true;
+        ulong handle = Handle();
+        if (value) RequireOperationalIoBus(handle);
+        Success(api.IMC_SetEcatDoBit(handle, index, value ? (short)1 : (short)0), "请求 DO 输出"); return true;
+    }
+
+    private void RequireOperationalIoBus(ulong handle)
+    {
+        if (hardwareType == 2) return;
+        uint status = 0;
+        Success(api.IMC_GetECATMasterSts(handle, ref status), "读取 IO 总线状态");
+        if (status != ImcApi.EC_MASTER_OP)
+            throw new InvalidOperationException("EtherCAT 未在 OP，IO 反馈无效，拒绝置位输出。");
     }
 
     /// <summary>纯计算的组位解码，符号位15按无符号word处理，便于离线覆盖最高位。</summary>

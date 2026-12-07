@@ -12,7 +12,7 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
     private bool _visible;
     private int _viewRevision;
     private string _message = "";
-    private SimulatedCylinderDefinition? _selected;
+    private CylinderDefinition? _selected;
     private static readonly CylinderFeedback Unmapped = new(null, null, null, null, null, null, CylinderAlarm.None, 0, 0, 0);
 
     public SimulatedCylinderPage(SimulatedMachine machine)
@@ -26,8 +26,8 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<string> Devices { get; } = ["IMC30G-E 仿真"];
     public string SelectedDevice { get => Devices[0]; set { } }
-    public IReadOnlyList<SimulatedCylinderDefinition> Components => _machine.Cylinders;
-    public SimulatedCylinderDefinition? SelectedComponent
+    public IReadOnlyList<CylinderDefinition> Components => _machine.Cylinders;
+    public CylinderDefinition? SelectedComponent
     {
         get => _selected;
         set

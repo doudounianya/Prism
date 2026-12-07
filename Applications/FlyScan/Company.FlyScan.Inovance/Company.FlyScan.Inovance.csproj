@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Imc30G.Verification" />
+    <ProjectReference Include="../Company.FlyScan.Device/Company.FlyScan.Device.csproj" />
+    <ProjectReference Include="../../../Hardware/Company.Hardware.ControlCard.INOVANCE/Company.Hardware.ControlCard.INOVANCE.csproj" />
+  </ItemGroup>
+</Project>
