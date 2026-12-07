@@ -61,14 +61,12 @@ public sealed class FlyScanDeviceService : IDisposable
         _controller.CancelTrajectory(coordinate, out _) &&
         ReadCoordinate(coordinate) is { Valid: true, Cleared: true, Busy: false, Queued: false, Enabled: false };
 
-    public IReadOnlyDictionary<int, DigitalPointState>? ReadDigitalBank(uint bank, bool input)
-    {
-        bool refreshed = input ? _controller.RefreshInputs(out _) : _controller.RefreshOutputs(out _);
-        return refreshed
-            ? (input ? _controller.InputStates : _controller.OutputStates)
-                .Where(point => point.Bank == bank).ToDictionary(point => point.Bit)
-            : null;
-    }
+    public IReadOnlyDictionary<int, DigitalPointState>? ReadDigitalBank(uint bank, bool input) =>
+        ReadDigitalPoints(input)?.Where(point => point.Bank == bank).ToDictionary(point => point.Bit);
+
+    internal IReadOnlyList<DigitalPointState>? ReadDigitalPoints(bool input) => input
+        ? (_controller.RefreshInputs(out _) ? _controller.InputStates : null)
+        : (_controller.RefreshOutputs(out _) ? _controller.OutputStates : null);
 
     public bool WriteOutput(uint bank, int bit, bool value, out string message) =>
         _controller.WriteOutput(new DigitalPointState(bank, bit), value, out message);

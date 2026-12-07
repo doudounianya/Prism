@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         ModePage.DataContext = mode;
         AxisPage.DataContext = axis;
         CylinderPage.DataContext = cylinder;
+        CylinderSensorSimulation.DataContext = cylinder;
         SimulationRole.ItemsSource = SimulatedMachine.Roles;
         SimulationMode.ItemsSource = SimulatedMachine.Modes;
         SimulationStatus.ItemsSource = SimulatedMachine.States;
@@ -90,9 +91,6 @@ public partial class MainWindow : Window
 
     private void LoseFeedbackClicked(object sender, RoutedEventArgs e) => _machine.LoseFeedback();
     private void CompleteInitializationClicked(object sender, RoutedEventArgs e) => _machine.CompleteInitialization();
-
-    private void CylinderSensorSimulationClicked(object sender, RoutedEventArgs e) =>
-        _machine.SetSimulatedCylinderSensors(CylinderSensorSimulation.IsChecked == true);
 
     private void DisconnectClicked(object sender, RoutedEventArgs e)
     {

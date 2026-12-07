@@ -7,8 +7,14 @@ namespace Company.FlyScan.Runtime;
 
 internal static class SimulatedCylinderSettings
 {
-    private static readonly CylinderSettings Defaults =
+    internal static readonly CylinderSettings Defaults =
         new(new(50, 800, 200), new(50, 800, 200), VirtualSensor: false);
+
+    internal static string? PathFor(string? firstPath, int cylinderNumber)
+    {
+        if (firstPath is null || cylinderNumber == 1) return firstPath;
+        return Path.ChangeExtension(firstPath, $"{cylinderNumber:00}{Path.GetExtension(firstPath)}");
+    }
 
     internal static CylinderSettings Load(string? path, out string? message)
     {

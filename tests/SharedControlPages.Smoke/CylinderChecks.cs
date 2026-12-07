@@ -60,14 +60,14 @@ internal static partial class Program
         var stale = model.BeginEntry(model.Extend.AlarmDelay)!;
         machine.SelectRole(UserRole.Operator);
         await stale.CommitAsync("600");
-        Check(saved.SequenceEqual(File.ReadAllBytes(settings)) && machine.CylinderConfiguration.Extend.Timeout == 350,
+        Check(saved.SequenceEqual(File.ReadAllBytes(settings)) && machine.ReadCylinderSettings(1).Extend.Timeout == 350,
             "a stale parameter edit leaves both active and saved cylinder settings intact");
         machine.SelectRole(UserRole.Administrator);
 
         using (var reopened = new SimulatedMachine(motion, settings))
-            Check(reopened.CylinderConfiguration == machine.CylinderConfiguration &&
-                reopened.CylinderConfiguration.VirtualSensor && reopened.Cylinder.ActionCount == 0 &&
-                reopened.Cylinder is { Command: null, RetractOutput: false, ExtendOutput: false },
+            Check(reopened.ReadCylinderSettings(1) == machine.ReadCylinderSettings(1) &&
+                reopened.ReadCylinderSettings(1).VirtualSensor && reopened.ReadCylinder(1).ActionCount == 0 &&
+                reopened.ReadCylinder(1) is { Command: null, RetractOutput: false, ExtendOutput: false },
                 "a restarted simulator restores cylinder parameters without resuming motion");
 
         var invalidSettings = Path.Combine(directory, "invalid-cylinder-settings.json");
@@ -79,7 +79,7 @@ internal static partial class Program
         using (var invalidBoot = new SimulatedMachine(motion, invalidSettings))
         using (var invalidPage = new SimulatedCylinderPage(invalidBoot))
             Check(invalidPage.OperationMessage.Contains("参数读取失败") &&
-                invalidBoot.CylinderConfiguration is { VirtualSensor: false, Retract.Timeout: 800 } &&
+                invalidBoot.ReadCylinderSettings(1) is { VirtualSensor: false, Retract.Timeout: 800 } &&
                 File.ReadAllText(invalidSettings) == invalid,
                 "an invalid cylinder profile reports fallback and leaves the original file available");
 
@@ -92,7 +92,7 @@ internal static partial class Program
         await blockedPage.SetViewVisibleAsync(true);
         await blockedPage.BeginEntry(blockedPage.Extend.AlarmDelay)!.CommitAsync("900");
         Check(blockedPage.OperationMessage.Contains("参数保存失败") &&
-            blocked.CylinderConfiguration.Extend.Timeout == 800 && Directory.Exists(blockedSettings),
+            blocked.ReadCylinderSettings(1).Extend.Timeout == 800 && Directory.Exists(blockedSettings),
             "a cylinder save failure keeps the active parameters and preserves the blocked destination");
     }
 
@@ -110,18 +110,18 @@ internal static partial class Program
         var machine = ((Company.FlyScan.Shell.MainWindow)window).Machine;
         var model = (SimulatedCylinderPage)view.DataContext;
         Button ButtonFor(string text) => Walk<Button>(view).Single(button => button.IsVisible && Equals(button.Content, text));
-        bool OutputsOff() => machine.Cylinder is { RetractOutput: false, ExtendOutput: false };
+        bool OutputsOff() => machine.ReadCylinder(1) is { RetractOutput: false, ExtendOutput: false };
         var pages = (TabControl)window.FindName("Pages");
         var parameterTab = (TabItem)window.FindName("ParametersTab");
         var alarmsTab = (TabItem)window.FindName("AlarmsTab");
 
         machine.SelectRole(UserRole.Operator);
         await Idle();
-        Check(model.Components.Count == 1 && model.Retract.Sensor.DisplayBooleanValue == true &&
+        Check(model.Components.Count == 2 && model.Retract.Sensor.DisplayBooleanValue == true &&
             !ButtonFor("伸出").IsEnabled && model.BeginEntry(model.Extend.AlarmDelay) is null,
             "FlyScan cylinder feedback is readable while an operator cannot control or edit it");
         await model.OperateAsync("Extend");
-        Check(OutputsOff() && machine.Cylinder.ActionCount == 0, "unauthorized cylinder request leaves both coils off");
+        Check(OutputsOff() && machine.ReadCylinder(1).ActionCount == 0, "unauthorized cylinder request leaves both coils off");
 
         machine.SelectRole(UserRole.Administrator);
         await Idle();
@@ -129,19 +129,19 @@ internal static partial class Program
             Walk<DataGrid>(view).Single().Items.Count == 2, "the shared cylinder page is bound to host feedback and two directions");
 
         Click(view, "伸出");
-        await Wait(() => machine.Cylinder is { Command: CylinderDirection.Extend, ExtendOutput: true, RetractOutput: false },
+        await Wait(() => machine.ReadCylinder(1) is { Command: CylinderDirection.Extend, ExtendOutput: true, RetractOutput: false },
             "the Extend button energizes only the extend coil");
         await model.OperateAsync("Retract");
-        Check(machine.Cylinder is { Command: CylinderDirection.Extend, ExtendOutput: true, RetractOutput: false },
+        Check(machine.ReadCylinder(1) is { Command: CylinderDirection.Extend, ExtendOutput: true, RetractOutput: false },
             "the opposite request does not energize its coil during a stroke");
         await Wait(() => model.Extend.Sensor.DisplayBooleanValue == true && model.Extend.Complete.DisplayBooleanValue == true &&
             model.CurrentState == "已伸出" && OutputsOff(), "physical extend DI confirms arrival and turns both coils off");
 
         Click(view, "缩回");
-        await Wait(() => machine.Cylinder is { Command: CylinderDirection.Retract, RetractOutput: true, ExtendOutput: false },
+        await Wait(() => machine.ReadCylinder(1) is { Command: CylinderDirection.Retract, RetractOutput: true, ExtendOutput: false },
             "the Retract button energizes only the retract coil");
         await Wait(() => model.Retract.Sensor.DisplayBooleanValue == true && model.Retract.Complete.DisplayBooleanValue == true &&
-            model.CurrentState == "已缩回" && OutputsOff() && machine.Cylinder.ActionCount == 2,
+            model.CurrentState == "已缩回" && OutputsOff() && machine.ReadCylinder(1).ActionCount == 2,
             "physical retract DI confirms arrival and both completed strokes are counted");
 
         SetPhysicalInputs(false);
@@ -156,7 +156,7 @@ internal static partial class Program
         Check(timeout.Validate("30") is not null && timeout.Validate("350") is null, "cylinder parameter entry validates the arrival and timeout relationship");
         await timeout.CommitAsync("350");
         Click(view, "伸出");
-        await Wait(() => machine.Cylinder.Alarm == CylinderAlarm.ExtendTimeout && OutputsOff() &&
+        await Wait(() => machine.ReadCylinder(1).Alarm == CylinderAlarm.ExtendTimeout && OutputsOff() &&
             model.Extend.Alarm.DisplayBooleanValue == true && model.Extend.Complete.DisplayBooleanValue == false,
             "missing physical feedback latches extend timeout and deenergizes both coils");
         await model.OperateAsync("Retract");
@@ -172,41 +172,42 @@ internal static partial class Program
         pages.SelectedItem = parameterTab;
         await Idle();
         Click(view, "报警复位");
-        await Wait(() => machine.Cylinder.Alarm == CylinderAlarm.None && OutputsOff(),
+        await Wait(() => machine.ReadCylinder(1).Alarm == CylinderAlarm.None && OutputsOff(),
             "acknowledging a cylinder timeout clears the alarm without retrying motion");
 
         var retractTimeout = model.BeginEntry(model.Retract.AlarmDelay)!;
         await retractTimeout.CommitAsync("350");
         Click(view, "缩回");
-        await Wait(() => machine.Cylinder.Alarm == CylinderAlarm.RetractTimeout && OutputsOff() &&
+        await Wait(() => machine.ReadCylinder(1).Alarm == CylinderAlarm.RetractTimeout && OutputsOff() &&
             model.Retract.Alarm.DisplayBooleanValue == true, "the retract stroke has its own timeout feedback");
         Click(view, "报警复位");
-        await Wait(() => machine.Cylinder.Alarm == CylinderAlarm.None, "retract timeout can be reset");
+        await Wait(() => machine.ReadCylinder(1).Alarm == CylinderAlarm.None, "retract timeout can be reset");
 
         Click(view, "伸出");
-        await Wait(() => machine.Cylinder.Command == CylinderDirection.Extend, "the cylinder accepts a fresh stroke after reset");
+        await Wait(() => machine.ReadCylinder(1).Command == CylinderDirection.Extend, "the cylinder accepts a fresh stroke after reset");
         machine.SelectRole(UserRole.Operator);
-        Check(OutputsOff() && machine.Cylinder.Command is null && !model.CanUseControls,
+        Check(OutputsOff() && machine.ReadCylinder(1).Command is null && !model.CanUseControls,
             "losing the authorized role aborts the pending cylinder request");
         machine.SelectRole(UserRole.Administrator);
         Click(view, "伸出");
-        await Wait(() => machine.Cylinder.Command == CylinderDirection.Extend, "starts a cylinder stroke for the disconnect check");
+        await Wait(() => machine.ReadCylinder(1).Command == CylinderDirection.Extend, "starts a cylinder stroke for the disconnect check");
         machine.SetCardConnected(false);
-        Check(!model.CanUseControls && machine.Cylinder is { Alarm: CylinderAlarm.FeedbackLost, Ready: false, Command: null },
+        Check(!model.CanUseControls && machine.ReadCylinder(1) is { Alarm: CylinderAlarm.FeedbackLost, Ready: false, Command: null },
             "disconnect invalidates feedback and aborts the cylinder request");
         machine.SetCardConnected(true);
-        Check(OutputsOff() && machine.Cylinder.Alarm == CylinderAlarm.FeedbackLost,
+        Check(OutputsOff() && machine.ReadCylinder(1).Alarm == CylinderAlarm.FeedbackLost,
             "reconnect clears output readback and requires an explicit alarm reset");
         Click(view, "报警复位");
-        await Wait(() => machine.Cylinder.Alarm == CylinderAlarm.None, "connection loss is reset only after feedback returns");
+        await Wait(() => machine.ReadCylinder(1).Alarm == CylinderAlarm.None, "connection loss is reset only after feedback returns");
         SetPhysicalInputs(true);
         await VerifyCylinderSettings(machine, model, journal);
+        await VerifyIndependentCylinders(window, view, journal);
 
         void SetPhysicalInputs(bool value)
         {
             var @switch = (CheckBox)window.FindName("CylinderSensorSimulation");
-            @switch.IsChecked = value;
-            @switch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, @switch));
+            @switch.SetCurrentValue(ToggleButton.IsCheckedProperty, value);
+            @switch.GetBindingExpression(ToggleButton.IsCheckedProperty)!.UpdateSource();
         }
 
         async Task SetVirtualSensor(bool enabled)
@@ -224,7 +225,7 @@ internal static partial class Program
             }, DispatcherPriority.Background).Task.Unwrap();
             button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, button));
             await complete;
-            await Wait(() => machine.CylinderConfiguration.VirtualSensor == enabled, "the common editor commits the virtual sensor setting");
+            await Wait(() => machine.ReadCylinderSettings(1).VirtualSensor == enabled, "the common editor commits the virtual sensor setting");
         }
     }
 }

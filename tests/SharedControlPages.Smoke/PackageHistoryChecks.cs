@@ -73,7 +73,7 @@ internal static partial class Program
         Check(cylinderView.IsVisible && cylinder.Options.VirtualSensor.DisplayBooleanValue == true &&
             cylinder.Retract.ArrivalDelay.Value == "70" && cylinder.Extend.AlarmDelay.Value == "950" &&
             cylinder.Options.ExtendSimulationTime.Value == "260" && !cylinder.CanUseControls &&
-            machine.Cylinder is { Command: null, RetractOutput: false, ExtendOutput: false },
+            machine.ReadCylinder(1) is { Command: null, RetractOutput: false, ExtendOutput: false },
             "a reopened FlyScan package displays restored cylinder settings with both outputs off");
         await Open("AlarmsTab");
         var realtime = Named<RealtimeAlarmView>("RealtimePage");

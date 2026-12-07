@@ -106,6 +106,8 @@
     <ProjectReference Include="../Applications/FlyScan/Company.FlyScan.Runtime/Company.FlyScan.Runtime.csproj" />
     <None Include="../examples/Motion/FlyScan.13Axes.json" Link="Config/FlyScan.13Axes.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../examples/Motion/FlyScan.Cylinders.json" Link="Config/FlyScan.Cylinders.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../examples/Motion/FlyScan.DemoRecipe.json" Link="Config/FlyScan.DemoRecipe.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

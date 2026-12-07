@@ -69,7 +69,7 @@
                     <Button Margin="0,0,6,6" Padding="9,4" Content="模拟断开" Click="DisconnectClicked" />
                     <Button Margin="0,0,0,6" Padding="9,4" Content="模拟重连" Click="ReconnectClicked" />
                     <CheckBox x:Name="CylinderSensorSimulation" Content="仿真气缸到位输入" Margin="14,0,0,6"
-                              IsChecked="True" Click="CylinderSensorSimulationClicked"/>
+                              IsChecked="{Binding SimulateSensors}" IsEnabled="{Binding HasAlarmFeedback}"/>
                 </WrapPanel>
             </Expander>
         </Border>

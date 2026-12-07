@@ -167,7 +167,7 @@ internal sealed class FlyAlarmPage : HistoryPage
     public string ActiveCountText => History.Online ? _rows.Count(row => row.StateText == "活动").ToString() : "—";
     public string FaultCountText => ActiveCountText;
     public string FaultCountNote => "运动卡、急停及气缸告警";
-    public string UnknownCountText => History.Online ? "0" : FlyScanHistory.AlarmSignals.Count.ToString(CultureInfo.InvariantCulture);
+    public string UnknownCountText => History.Online ? "0" : History.AlarmSignals.Count.ToString(CultureInfo.InvariantCulture);
     public bool CanNext => (_page + 1) * _pageSize < _rows.Length;
     public bool CanPrevious => _page > 0;
     public string Paging => $"第 {_page + 1} / {Math.Max(1, (_rows.Length + _pageSize - 1) / _pageSize)} 页 · 共 {_rows.Length} 条";
@@ -284,7 +284,7 @@ internal sealed class FlyAlarmPage : HistoryPage
         var active = live.Alarms.ToDictionary(item => item.Code);
         _rows = live.Online
             ? active.Values.Select(item => AlarmRow.From(item, DateTimeOffset.MinValue, now, false)).ToArray()
-            : FlyScanHistory.AlarmSignals
+            : History.AlarmSignals
                 .Select(item => active.TryGetValue(item.Code, out var existing)
                     ? AlarmRow.From(existing, DateTimeOffset.MinValue, now, true)
                     : AlarmRow.Unknown(item.Code, item.Name, item.Severity)).ToArray();

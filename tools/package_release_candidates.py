@@ -18,7 +18,8 @@ RUNTIME = ".NET 8 Windows Desktop Runtime (x64)"
 PLC_MODULES = {f"Company.PlcHmi.{name}.dll" for name in (
     "Composition", "Configuration", "Login", "Main", "Menu", "Startup",
 )}
-SIMULATION_CONFIG = {"Config/FlyScan.13Axes.json", "Config/FlyScan.DemoRecipe.json"}
+CYLINDER_CONFIG = "Config/FlyScan.Cylinders.json"
+SIMULATION_CONFIG = {"Config/FlyScan.13Axes.json", "Config/FlyScan.DemoRecipe.json", CYLINDER_CONFIG}
 # Earlier PLC packages contained these four motion dependencies.
 # Explicit rollback baselines still need to replay their original binaries.
 LEGACY_PLC_MOTION = frozenset(name.casefold() for name in (
@@ -29,7 +30,7 @@ LEGACY_PLC_MOTION = frozenset(name.casefold() for name in (
 ))
 
 
-def check_inventory(app, files, read_file, *, allow_legacy_plc_motion=False):
+def check_inventory(app, files, read_file, *, allow_legacy_plc_motion=False, allow_legacy_flyscan_config=False):
     if app not in CANDIDATES:
         raise ValueError(f"Unknown application: {app}")
     shell = f"Company.{app}.Shell"
@@ -44,7 +45,8 @@ def check_inventory(app, files, read_file, *, allow_legacy_plc_motion=False):
         foreign = ("Company.FlyScan.", "Company.Hardware.ControlCard", "IMC_API")
     else:
         required.add("Company.Hardware.ControlCard.None.dll")
-        if modules or config != SIMULATION_CONFIG:
+        legacy_config = allow_legacy_flyscan_config and config == SIMULATION_CONFIG - {CYLINDER_CONFIG}
+        if modules or (config != SIMULATION_CONFIG and not legacy_config):
             raise ValueError("FlyScan simulation must contain its example configuration and no dynamic PLC HMI modules.")
         profile = json.loads(read_file("Config/FlyScan.13Axes.json"))
         if profile["allowNativeHardware"] is not False or profile["enabled"] is not False:

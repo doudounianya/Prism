@@ -1,6 +1,7 @@
 """Exercise FlyScan simulation backup and recovery in verified release installs."""
 
 from contextlib import closing, contextmanager
+from functools import partial as bind_arguments
 import hashlib
 import json
 import os
@@ -126,8 +127,13 @@ def run_recovery(source, work, evidence, env, candidate, verify_package, *, base
     rollback = work / "rollback-install"
     if baseline is not None:
         packages[rollback] = baseline
-    installs = {path: prepare_install(package, path, work, binaries, verify_package, application="FlyScan", probe=PROBE)
-                for path, package in packages.items()}
+    verify_baseline = bind_arguments(verify_package, allow_legacy_flyscan_config=True)
+    installs = {
+        path: prepare_install(package, path, work, binaries,
+                              verify_baseline if baseline is not None and path != recovered else verify_package,
+                              application="FlyScan", probe=PROBE)
+        for path, package in packages.items()
+    }
     if baseline is not None:
         if installs[initial] != installs[rollback] or installs[initial] == installs[recovered]:
             raise ValueError("FlyScan upgrade requires distinct baseline and candidate builds and the original baseline for rollback.")

@@ -426,7 +426,7 @@ internal static partial class Program
             {
                 Signal("AlarmSignal", false);
                 await Wait(() => Scan<CheckBox>("ConnectedSignal").IsChecked == true &&
-                    Table(realtime).Items.Cast<object>().Count(row => Field(row, "StateText") == "未知") == 3,
+                    Table(realtime).Items.Cast<object>().Count(row => Field(row, "StateText") == "未知") == 4,
                     "G4 real-time alarm shows an observation write failure as unknown while the card remains connected");
             }
             finally
@@ -439,8 +439,8 @@ internal static partial class Program
         await Wait(() => Table(realtime).Items.Cast<object>().Any(row => Field(row, "StateText") == "活动"),
             "G4 real-time alarm resumes on the next persisted observation without changing the card connection");
         Signal("ConnectedSignal", false);
-        await Wait(() => Table(realtime).Items.Cast<object>().Count(row => Field(row, "StateText") == "未知") == 3,
-            "G4 shared real-time alarm marks all three alarm sources unknown after disconnect");
+        await Wait(() => Table(realtime).Items.Cast<object>().Count(row => Field(row, "StateText") == "未知") == 4,
+            "G4 shared real-time alarm marks all four alarm sources unknown after disconnect");
         Check(StatusText("CardConnection").Text == "运动卡通讯　断开", "status bar shows the scan disconnect");
         Signal("AlarmSignal", false);
         Signal("ConnectedSignal", true);
@@ -451,9 +451,10 @@ internal static partial class Program
         Check(alarmHistory.IsVisible && Table(alarmHistory).Items.Cast<object>().Any(row =>
             Field(row, "ObservedDuration")?.Contains("缺口未知", StringComparison.Ordinal) == true),
             "G4 shared alarm history shows observed duration and uncertain gap");
-        Check(Table(alarmHistory).Items.Cast<object>().Any(row =>
-            Field(row, "Alarm") == "CYLINDER" && Field(row, "StateText") == "已解除"),
-            "FlyScan alarm history retains the cylinder alarm after reset");
+        var clearedCylinderCodes = Table(alarmHistory).Items.Cast<object>()
+            .Where(row => Field(row, "StateText") == "已解除").Select(row => Field(row, "Alarm")).ToHashSet();
+        Check(clearedCylinderCodes.Contains("CYLINDER") && clearedCylinderCodes.Contains("CYLINDER.02"),
+            "FlyScan alarm history retains separate entries for both reset cylinders");
         Capture(window, evidence, "fly-alarm-history");
         Click(alarmHistory, "报警分析");
         await Idle();

@@ -1,0 +1,44 @@
+{
+  "cylinders": [
+    {
+      "number": 1,
+      "name": "仿真气缸 1",
+      "retractInput": {
+        "bank": 2,
+        "bit": 0
+      },
+      "extendInput": {
+        "bank": 2,
+        "bit": 1
+      },
+      "retractOutput": {
+        "bank": 2,
+        "bit": 0
+      },
+      "extendOutput": {
+        "bank": 2,
+        "bit": 1
+      }
+    },
+    {
+      "number": 2,
+      "name": "仿真气缸 2",
+      "retractInput": {
+        "bank": 2,
+        "bit": 6
+      },
+      "extendInput": {
+        "bank": 3,
+        "bit": 7
+      },
+      "retractOutput": {
+        "bank": 3,
+        "bit": 4
+      },
+      "extendOutput": {
+        "bank": 3,
+        "bit": 9
+      }
+    }
+  ]
+}

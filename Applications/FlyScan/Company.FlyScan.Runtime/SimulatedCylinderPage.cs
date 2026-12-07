@@ -12,10 +12,13 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
     private bool _visible;
     private int _viewRevision;
     private string _message = "";
+    private SimulatedCylinderDefinition? _selected;
+    private static readonly CylinderFeedback Unmapped = new(null, null, null, null, null, null, CylinderAlarm.None, 0, 0, 0);
 
     public SimulatedCylinderPage(SimulatedMachine machine)
     {
         _machine = machine;
+        _selected = machine.Cylinders.FirstOrDefault();
         machine.CylinderChanged += CylinderChanged;
         machine.PropertyChanged += MachineChanged;
     }
@@ -23,20 +26,42 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<string> Devices { get; } = ["IMC30G-E 仿真"];
     public string SelectedDevice { get => Devices[0]; set { } }
-    public IReadOnlyList<Component> Components { get; } = [new("仿真双作用气缸")];
-    public Component SelectedComponent { get => Components[0]; set { } }
+    public IReadOnlyList<SimulatedCylinderDefinition> Components => _machine.Cylinders;
+    public SimulatedCylinderDefinition? SelectedComponent
+    {
+        get => _selected;
+        set
+        {
+            if (_selected == value || value is null || !Components.Contains(value)) return;
+            _selected = value;
+            _message = "";
+            _viewRevision++;
+            Changed();
+        }
+    }
 
-    private CylinderFeedback Feedback => _machine.Cylinder;
-    private CylinderSettings Settings => _machine.CylinderConfiguration;
-    public bool CanUseControls => _visible && _machine.CanAdjust && Feedback.Ready;
+    public bool SimulateSensors
+    {
+        get => _selected is { } cylinder && _machine.CylinderSensorsEnabled(cylinder.Number);
+        set
+        {
+            if (_selected is { } cylinder) _machine.SetSimulatedCylinderSensors(cylinder.Number, value);
+        }
+    }
+
+    private CylinderFeedback Feedback => _selected is { } cylinder ? _machine.ReadCylinder(cylinder.Number) : Unmapped;
+    private CylinderSettings Settings => _selected is { } cylinder
+        ? _machine.ReadCylinderSettings(cylinder.Number) : SimulatedCylinderSettings.Defaults;
+    public bool CanUseControls => _selected is not null && _visible && _machine.CanAdjust && Feedback.Ready;
     private bool CanEdit => CanUseControls && Feedback.Command is null && Feedback.Alarm == CylinderAlarm.None;
-    public bool HasAlarmFeedback => true;
-    public bool HasExtendedCylinderFields => true;
+    public bool HasAlarmFeedback => _selected is not null;
+    public bool HasExtendedCylinderFields => HasAlarmFeedback;
     public string SensorSource => Settings.VirtualSensor ? "虚拟传感器 · 上位机定时模拟" : "仿真到位输入 · DI";
-    public string OperationMessage => CanUseControls && _message.Length != 0 ? _message :
-        _machine.CylinderSettingsMessage ?? "可查看气缸反馈。手动调试并具有操作权限时可控制气缸和修改参数。";
+    public string OperationMessage => _selected is not { } cylinder ? "尚未配置仿真气缸 IO 点位。" :
+        CanUseControls && _message.Length != 0 ? _message :
+        _machine.CylinderSettingsMessage(cylinder.Number) ?? "可查看气缸反馈。手动调试并具有操作权限时可控制气缸和修改参数。";
 
-    public string CurrentState => Feedback switch
+    public string CurrentState => _selected is null ? "待配置" : Feedback switch
     {
         { Ready: false } => "反馈未知",
         { Alarm: not CylinderAlarm.None } => PlcAlarmText,
@@ -65,7 +90,7 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
 
     public DirectionRow Retract => Direction(CylinderDirection.Retract);
     public DirectionRow Extend => Direction(CylinderDirection.Extend);
-    public IReadOnlyList<DirectionRow> Directions => [Retract, Extend];
+    public IReadOnlyList<DirectionRow> Directions => _selected is null ? [] : [Retract, Extend];
 
     // 共用视图沿用既有字段名。此处提供的是上位机设备服务反馈。
     public DeviceFeedback PlcFeedback => new(
@@ -80,7 +105,12 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
         Editable(EditKey.RetractSimulation, "模拟缩回时间", Settings.Retract.SimulationTime),
         Editable(EditKey.ExtendSimulation, "模拟伸出时间", Settings.Extend.SimulationTime));
 
-    public void SelectComponent(int offset) { }
+    public void SelectComponent(int offset)
+    {
+        if (_selected is null) return;
+        var next = Components.ToList().IndexOf(_selected) + offset;
+        if (next >= 0 && next < Components.Count) SelectedComponent = Components[next];
+    }
 
     public Task SetViewVisibleAsync(bool visible)
     {
@@ -93,15 +123,15 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
 
     public Task OperateAsync(string action, int? position = null)
     {
-        if (!_visible) return Task.CompletedTask;
-        _machine.TryOperateCylinder(action, out _message);
+        if (!_visible || _selected is not { } cylinder) return Task.CompletedTask;
+        _machine.TryOperateCylinder(cylinder.Number, action, out _message);
         Changed();
         return Task.CompletedTask;
     }
 
     public ParameterEntry? BeginEntry(object field)
     {
-        if (!CanEdit || field is not ValueField { Key: { } key, CanEdit: true } value) return null;
+        if (!CanEdit || _selected is not { } cylinder || field is not ValueField { Key: { } key, CanEdit: true } value) return null;
         var config = Settings;
         var context = _machine.ContextVersion;
         var view = _viewRevision;
@@ -109,7 +139,7 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
         {
             if (CanEdit && view == _viewRevision && context == _machine.ContextVersion && config == Settings &&
                 ApplyValue(config, key, input) is { } next)
-                _message = _machine.ConfigureCylinder(next);
+                _message = _machine.ConfigureCylinder(cylinder.Number, next);
             else _message = "操作条件或参数已变化，请重新打开参数设置。";
             Changed();
             return Task.CompletedTask;
@@ -178,11 +208,6 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
     {
         _machine.CylinderChanged -= CylinderChanged;
         _machine.PropertyChanged -= MachineChanged;
-    }
-
-    public sealed record Component(string Name)
-    {
-        public override string ToString() => Name;
     }
 
     public enum EditKey { RetractArrival, ExtendArrival, RetractTimeout, ExtendTimeout,

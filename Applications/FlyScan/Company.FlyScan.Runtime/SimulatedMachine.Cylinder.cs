@@ -4,49 +4,58 @@ namespace Company.FlyScan.Runtime;
 
 public sealed partial class SimulatedMachine
 {
-    // 飞拍仿真的专用组，避开扫描握手和通用 IO。实机映射由对应机型提供。
-    private const uint CylinderBank = 2;
-    private static readonly CylinderIo CylinderMapping = new(CylinderBank, 0, 1, 0, 1);
     private static readonly TimeProvider CylinderClock = TimeProvider.System;
     private static readonly TimeSpan PhysicalTravel = TimeSpan.FromMilliseconds(160);
-    private readonly CylinderFunctionBlock _cylinder;
-    private readonly string? _cylinderSettingsPath;
-    private bool _simulateCylinderSensors = true;
-    private CylinderDirection? _physicalPosition = CylinderDirection.Retract;
-    private CylinderDirection? _plantCommand;
-    private long _plantStarted;
-    private (bool Retract, bool Extend)? _injectedSensors;
+    private readonly Dictionary<int, CylinderInstance> _cylinders;
 
-    public CylinderFeedback Cylinder => _cylinder.Feedback;
-    public CylinderSettings CylinderConfiguration => _cylinder.Settings;
-    internal string? CylinderSettingsMessage { get; private set; }
+    public IReadOnlyList<SimulatedCylinderDefinition> Cylinders { get; }
+    public CylinderFeedback ReadCylinder(int number) => _cylinders[number].Block.Feedback;
+    public CylinderSettings ReadCylinderSettings(int number) => _cylinders[number].Block.Settings;
+    public bool CylinderSensorsEnabled(int number) => _cylinders[number].SimulateSensors;
+    internal string? CylinderSettingsMessage(int number) => _cylinders[number].SettingsMessage;
+    public int CylinderAlarmFlags => _cylinders.Values.Aggregate(0, (flags, cylinder) =>
+        cylinder.Block.Feedback.Alarm == CylinderAlarm.None ? flags : flags | FlyScanHistory.CylinderAlarmBit(cylinder.Definition.Number));
     public event EventHandler? CylinderChanged;
 
-    /// <summary>控制仿真缸的物理 DI 是否响应。它与功能块的虚拟传感器选项独立。</summary>
-    public void SetSimulatedCylinderSensors(bool enabled)
+    private CylinderInstance CreateCylinder(SimulatedCylinderDefinition definition, string? firstSettingsPath)
     {
-        _simulateCylinderSensors = enabled;
+        var path = SimulatedCylinderSettings.PathFor(firstSettingsPath, definition.Number);
+        var settings = SimulatedCylinderSettings.Load(path, out var message);
+        return new(definition, _device.CreateCylinder(definition.Io, settings, CylinderClock), path, message);
+    }
+
+    /// <summary>为指定的仿真气缸启用或禁用原始 DI 响应，独立于虚拟传感器。</summary>
+    public void SetSimulatedCylinderSensors(int number, bool enabled)
+    {
+        if (_disposed || !_cylinders.TryGetValue(number, out var cylinder) || cylinder.SimulateSensors == enabled) return;
+        cylinder.SimulateSensors = enabled;
         TickCylinder();
+        CylinderChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void TickCylinder()
     {
         if (_disposed) return;
-        var previous = Cylinder;
-        if (CardConnected) SimulateCylinderInputs();
-        else
+        bool changed = false;
+        foreach (var cylinder in _cylinders.Values)
         {
-            if (_plantCommand is not null) _physicalPosition = null;
-            _plantCommand = null;
-            _injectedSensors = null;
+            var previous = cylinder.Block.Feedback;
+            if (CardConnected) SimulateCylinderInputs(cylinder);
+            else
+            {
+                if (cylinder.PlantCommand is not null) cylinder.PhysicalPosition = null;
+                cylinder.PlantCommand = null;
+                cylinder.InjectedSensors = null;
+            }
+            cylinder.Block.Tick(CardConnected, CanAdjust);
+            changed |= previous != cylinder.Block.Feedback;
         }
-        _cylinder.Tick(CardConnected, CanAdjust);
-        if (previous != Cylinder) CylinderChanged?.Invoke(this, EventArgs.Empty);
+        if (changed) CylinderChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    internal bool TryOperateCylinder(string action, out string message)
+    internal bool TryOperateCylinder(int number, string action, out string message)
     {
-        if (!CanAdjust)
+        if (!CanAdjust || !_cylinders.TryGetValue(number, out var cylinder))
         {
             message = "需手动调试、有效反馈和对应角色。";
             return false;
@@ -55,9 +64,9 @@ public sealed partial class SimulatedMachine
         TickCylinder();
         bool accepted = action switch
         {
-            "Retract" => _cylinder.TryStart(CylinderDirection.Retract),
-            "Extend" => _cylinder.TryStart(CylinderDirection.Extend),
-            "Reset" => _cylinder.TryReset(),
+            "Retract" => cylinder.Block.TryStart(CylinderDirection.Retract),
+            "Extend" => cylinder.Block.TryStart(CylinderDirection.Extend),
+            "Reset" => cylinder.Block.TryReset(),
             _ => false
         };
         message = accepted ? (action == "Reset" ? "气缸报警已复位。" : "气缸请求已接受，等待到位反馈。")
@@ -66,42 +75,58 @@ public sealed partial class SimulatedMachine
         return accepted;
     }
 
-    internal string ConfigureCylinder(CylinderSettings settings)
+    internal string ConfigureCylinder(int number, CylinderSettings settings)
     {
-        if (!CanAdjust) return "需手动调试、有效反馈和对应角色。";
+        if (!CanAdjust || !_cylinders.TryGetValue(number, out var cylinder))
+            return "需手动调试、有效反馈和对应角色。";
         TickCylinder();
-        if (!_cylinder.CanConfigure(settings)) return "操作条件已变化，请重新打开参数设置。";
-        if (_cylinderSettingsPath is { } path && !SimulatedCylinderSettings.TrySave(path, settings, out string? error))
+        if (!cylinder.Block.CanConfigure(settings)) return "操作条件已变化，请重新打开参数设置。";
+        if (cylinder.SettingsPath is { } path && !SimulatedCylinderSettings.TrySave(path, settings, out string? error))
             return "仿真气缸参数保存失败，当前参数未更新。" + error;
 
         // 保存与应用在同一个仿真调度线程内完成。
-        _cylinder.TryConfigure(settings);
-        CylinderSettingsMessage = null;
+        cylinder.Block.TryConfigure(settings);
+        cylinder.SettingsMessage = null;
         CylinderChanged?.Invoke(this, EventArgs.Empty);
-        return _cylinderSettingsPath is null ? "仿真气缸参数已更新。" : "仿真气缸参数已保存。";
+        return cylinder.SettingsPath is null ? "仿真气缸参数已更新。" : "仿真气缸参数已保存。";
     }
 
-    private void SimulateCylinderInputs()
+    private void SimulateCylinderInputs(CylinderInstance cylinder)
     {
-        CylinderDirection? command = Cylinder switch
+        CylinderDirection? command = cylinder.Block.Feedback switch
         {
             { RetractOutput: true, ExtendOutput: false } => CylinderDirection.Retract,
             { RetractOutput: false, ExtendOutput: true } => CylinderDirection.Extend,
             _ => null
         };
-        if (command != _plantCommand)
+        if (command != cylinder.PlantCommand)
         {
-            _plantCommand = command;
-            _plantStarted = CylinderClock.GetTimestamp();
-            if (command is not null && command != _physicalPosition) _physicalPosition = null;
+            cylinder.PlantCommand = command;
+            cylinder.PlantStarted = CylinderClock.GetTimestamp();
+            if (command is not null && command != cylinder.PhysicalPosition) cylinder.PhysicalPosition = null;
         }
-        if (_simulateCylinderSensors && command is not null && CylinderClock.GetElapsedTime(_plantStarted) >= PhysicalTravel)
-            _physicalPosition = command;
+        if (cylinder.SimulateSensors && command is not null && CylinderClock.GetElapsedTime(cylinder.PlantStarted) >= PhysicalTravel)
+            cylinder.PhysicalPosition = command;
 
-        var next = (_simulateCylinderSensors && _physicalPosition == CylinderDirection.Retract,
-            _simulateCylinderSensors && _physicalPosition == CylinderDirection.Extend);
-        if (_injectedSensors == next) return;
-        if (_simulation.SetInput(CylinderBank, CylinderMapping.RetractInput, next.Item1) &&
-            _simulation.SetInput(CylinderBank, CylinderMapping.ExtendInput, next.Item2)) _injectedSensors = next;
+        var next = (Retract: cylinder.SimulateSensors && cylinder.PhysicalPosition == CylinderDirection.Retract,
+            Extend: cylinder.SimulateSensors && cylinder.PhysicalPosition == CylinderDirection.Extend);
+        if (cylinder.InjectedSensors == next) return;
+        var io = cylinder.Definition.Io;
+        if (_simulation.SetInput(io.RetractInput.Bank, io.RetractInput.Bit, next.Retract) &&
+            _simulation.SetInput(io.ExtendInput.Bank, io.ExtendInput.Bit, next.Extend)) cylinder.InjectedSensors = next;
+    }
+
+    private sealed class CylinderInstance(SimulatedCylinderDefinition definition, CylinderFunctionBlock block,
+        string? settingsPath, string? settingsMessage)
+    {
+        public SimulatedCylinderDefinition Definition { get; } = definition;
+        public CylinderFunctionBlock Block { get; } = block;
+        public string? SettingsPath { get; } = settingsPath;
+        public string? SettingsMessage { get; set; } = settingsMessage;
+        public bool SimulateSensors { get; set; } = true;
+        public CylinderDirection? PhysicalPosition { get; set; } = CylinderDirection.Retract;
+        public CylinderDirection? PlantCommand { get; set; }
+        public long PlantStarted { get; set; }
+        public (bool Retract, bool Extend)? InjectedSensors { get; set; }
     }
 }

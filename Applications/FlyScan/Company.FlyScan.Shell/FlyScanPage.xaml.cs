@@ -1,4 +1,3 @@
-using Company.FlyScan.Device;
 using Company.FlyScan.Runtime;
 using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
@@ -226,7 +225,7 @@ public partial class FlyScanPage : UserControl, IDisposable
         try
         {
             _history.Observe(_machine.CardConnected, AlarmSignal.IsChecked == true, EmergencySignal.IsChecked == true,
-                _machine.Cylinder.Alarm != CylinderAlarm.None);
+                _machine.CylinderAlarmFlags);
             _recordError = null;
         }
         catch (SqliteException ex) { _recordError = ex.Message; }

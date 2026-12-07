@@ -27,10 +27,12 @@ public sealed class FlyScanHistory : IDisposable
 {
     private static readonly (string Code, string Name, string Severity, int Bit)[] Definitions =
         [("CARD", "运动卡告警", "故障", 1), ("ESTOP", "急停", "急停", 2),
-         ("CYLINDER", "气缸报警", "故障", 4)];
+         .. Enumerable.Range(1, SimulatedCylinderConfiguration.MaxNumber).Select(number =>
+             (number == 1 ? "CYLINDER" : $"CYLINDER.{number:00}", $"气缸 {number:00} 报警", "故障", CylinderAlarmBit(number)))];
 
-    public static IReadOnlyList<(string Code, string Name, string Severity)> AlarmSignals { get; } =
-        Array.AsReadOnly(Definitions.Select(item => (item.Code, item.Name, item.Severity)).ToArray());
+    internal static int CylinderAlarmBit(int number) => 1 << (number + 1);
+
+    public IReadOnlyList<(string Code, string Name, string Severity)> AlarmSignals { get; }
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxSampleGap = TimeSpan.FromSeconds(5);
     private const string ReadObservation = "SELECT id,stamp,observed_until,session,connected,flags FROM observations";
@@ -42,9 +44,14 @@ public sealed class FlyScanHistory : IDisposable
     private readonly CancellationToken _readCancellation;
     private Sample? _last;
 
-    public FlyScanHistory(string path, TimeProvider? clock = null)
+    public FlyScanHistory(string path, TimeProvider? clock = null, IReadOnlyList<SimulatedCylinderDefinition>? cylinders = null)
     {
         _clock = clock ?? TimeProvider.System;
+        int visible = 3;
+        foreach (var number in cylinders is null ? [1] : cylinders.Select(cylinder => cylinder.Number))
+            visible |= CylinderAlarmBit(number);
+        AlarmSignals = Array.AsReadOnly(Definitions.Where(item => (visible & item.Bit) != 0)
+            .Select(item => (item.Code, item.Name, item.Severity)).ToArray());
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         _db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, DefaultTimeout = 3, Pooling = false }.ToString());
         try
@@ -95,6 +102,7 @@ public sealed class FlyScanHistory : IDisposable
         _clock = TimeProvider.System;
         _readState = (now, online);
         _readCancellation = cancellationToken;
+        AlarmSignals = [];
         _db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = path, Mode = SqliteOpenMode.ReadOnly, DefaultTimeout = 3, Pooling = false
@@ -124,11 +132,14 @@ public sealed class FlyScanHistory : IDisposable
     public long ProductionRevision { get; private set; }
     public long OperationRevision { get; private set; }
 
-    public void Observe(bool connected, bool alarm, bool emergency, bool cylinderAlarm = false)
+    public void Observe(bool connected, bool alarm, bool emergency, bool cylinderAlarm = false) =>
+        Observe(connected, alarm, emergency, cylinderAlarm ? CylinderAlarmBit(1) : 0);
+
+    public void Observe(bool connected, bool alarm, bool emergency, int cylinderAlarmFlags)
     {
         try
         {
-            SaveObservation(connected, (alarm ? 1 : 0) | (emergency ? 2 : 0) | (cylinderAlarm ? 4 : 0));
+            SaveObservation(connected, (alarm ? 1 : 0) | (emergency ? 2 : 0) | cylinderAlarmFlags);
         }
         catch (SqliteException)
         {

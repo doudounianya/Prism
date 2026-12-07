@@ -30,7 +30,8 @@ def make_package(folder, app, *, shared=b"shared-ui", extra=None, omit=None, tam
         files.update({"NLog.config": b"log", "Config/Database.example.json": b"{}"})
     else:
         files.update({"Config/FlyScan.13Axes.json": b'{"enabled": false, "allowNativeHardware": false}',
-                      "Config/FlyScan.DemoRecipe.json": b"{}", "Company.Hardware.ControlCard.None.dll": b"simulation"})
+                      "Config/FlyScan.Cylinders.json": b'{"cylinders":[]}', "Config/FlyScan.DemoRecipe.json": b"{}",
+                      "Company.Hardware.ControlCard.None.dll": b"simulation"})
     if extra:
         files.update(extra)
     if omit:
@@ -61,6 +62,12 @@ class ReleaseVerificationTests(unittest.TestCase):
         results = []
         verify_packages(self.root, results)
         self.assertEqual([result["status"] for result in results], ["passed", "passed", "passed"])
+
+    def test_only_an_explicit_flyscan_baseline_can_omit_cylinder_configuration(self):
+        archive = make_package(self.root, "FlyScan", omit="Config/FlyScan.Cylinders.json")
+        with self.assertRaises(ValueError):
+            verify_package(archive, "FlyScan")
+        self.assertEqual(verify_package(archive, "FlyScan", allow_legacy_flyscan_config=True)["file"], archive.name)
 
     def test_plc_desktop_backup_restores_exact_inputs_and_rejects_changed_members(self):
         files = {WORKBOOK: b"loopback workbook", SOFTWARE_SETTINGS: b'{"SoftwareConfig":{"Name":"original"}}',

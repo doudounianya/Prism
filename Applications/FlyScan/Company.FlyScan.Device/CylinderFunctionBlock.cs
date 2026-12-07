@@ -1,3 +1,5 @@
+using Company.Hardware.ControlCard;
+
 namespace Company.FlyScan.Device;
 
 public enum CylinderDirection { Retract, Extend }
@@ -19,9 +21,16 @@ public sealed record CylinderSettings(CylinderTiming Retract, CylinderTiming Ext
     public CylinderTiming For(CylinderDirection direction) => direction == CylinderDirection.Retract ? Retract : Extend;
 }
 
-public readonly record struct CylinderIo(uint Bank, int RetractInput, int ExtendInput, int RetractOutput, int ExtendOutput)
+public readonly record struct CylinderIoPoint(uint Bank, int Bit);
+
+public readonly record struct CylinderIo(CylinderIoPoint RetractInput, CylinderIoPoint ExtendInput,
+    CylinderIoPoint RetractOutput, CylinderIoPoint ExtendOutput)
 {
-    public int Output(CylinderDirection direction) => direction == CylinderDirection.Retract ? RetractOutput : ExtendOutput;
+    public CylinderIo(uint bank, int retractInput, int extendInput, int retractOutput, int extendOutput)
+        : this(new(bank, retractInput), new(bank, extendInput), new(bank, retractOutput), new(bank, extendOutput)) { }
+
+    public CylinderIoPoint Output(CylinderDirection direction) =>
+        direction == CylinderDirection.Retract ? RetractOutput : ExtendOutput;
 }
 
 public sealed record CylinderFeedback(bool? RetractInput, bool? ExtendInput, bool? RetractOutput, bool? ExtendOutput,
@@ -46,7 +55,7 @@ public sealed class CylinderFunctionBlock
 
     internal CylinderFunctionBlock(FlyScanDeviceService device, CylinderIo io, CylinderSettings settings, TimeProvider clock)
     {
-        if (new[] { io.RetractInput, io.ExtendInput, io.RetractOutput, io.ExtendOutput }.Any(bit => bit is < 0 or >= 16) ||
+        if (new[] { io.RetractInput, io.ExtendInput, io.RetractOutput, io.ExtendOutput }.Any(point => point.Bit is < 0 or >= 16) ||
             io.RetractInput == io.ExtendInput || io.RetractOutput == io.ExtendOutput)
             throw new ArgumentException("气缸需要两个独立输入和两个独立输出。", nameof(io));
         _device = device;
@@ -82,7 +91,7 @@ public sealed class CylinderFunctionBlock
         if (_moving is not null || _alarm != CylinderAlarm.None || _clearRequired) return false;
         var before = Read();
         if (!before.Ready || InputsConflict(before)) return false;
-        if (!ClearOutputs() || !_device.WriteOutput(_io.Bank, _io.Output(direction), true, out _) ||
+        if (!ClearOutputs() || !Write(_io.Output(direction), true) ||
             Read() is not { Ready: true } io || !OutputMatches(io, direction))
         {
             Latch(CylinderAlarm.OutputFault, connected: true);
@@ -235,22 +244,25 @@ public sealed class CylinderFunctionBlock
 
     private bool ClearOutputs()
     {
-        bool retract = _device.WriteOutput(_io.Bank, _io.RetractOutput, false, out _);
-        bool extend = _device.WriteOutput(_io.Bank, _io.ExtendOutput, false, out _);
+        bool retract = Write(_io.RetractOutput, false);
+        bool extend = Write(_io.ExtendOutput, false);
         _clearRequired = !retract || !extend || Read() is not { RetractOutput: false, ExtendOutput: false };
         return !_clearRequired;
     }
 
+    private bool Write(CylinderIoPoint point, bool value) => _device.WriteOutput(point.Bank, point.Bit, value, out _);
+
     private IoSample Read()
     {
-        var inputs = _device.ReadDigitalBank(_io.Bank, input: true);
-        var outputs = _device.ReadDigitalBank(_io.Bank, input: false);
+        var inputs = _device.ReadDigitalPoints(input: true);
+        var outputs = _device.ReadDigitalPoints(input: false);
         return new(ReadBit(inputs, _io.RetractInput), ReadBit(inputs, _io.ExtendInput),
             ReadBit(outputs, _io.RetractOutput), ReadBit(outputs, _io.ExtendOutput));
     }
 
-    private static bool? ReadBit(IReadOnlyDictionary<int, Company.Hardware.ControlCard.DigitalPointState>? bank, int bit) =>
-        bank?.GetValueOrDefault(bit) is { Valid: true, Available: true } state ? state.Value : null;
+    private static bool? ReadBit(IReadOnlyList<DigitalPointState>? points, CylinderIoPoint point) =>
+        points?.FirstOrDefault(state => state.Bank == point.Bank && state.Bit == point.Bit)
+            is { Valid: true, Available: true } state ? state.Value : null;
 
     private bool InputsConflict(IoSample io) =>
         !Settings.VirtualSensor && io is { RetractInput: true, ExtendInput: true };

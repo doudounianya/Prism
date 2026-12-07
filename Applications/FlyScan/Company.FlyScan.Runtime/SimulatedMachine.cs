@@ -32,19 +32,20 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
         new(40, "初始化"), new(50, "运行"), new(60, "维护任务"), new(70, "急停")
     ];
 
-    public SimulatedMachine(string profilePath, string? cylinderSettingsPath = null)
+    public SimulatedMachine(string profilePath, string? cylinderSettingsPath = null,
+        string? cylinderMappingPath = null)
     {
         var profile = MotionConfigurationFile.Load(profilePath);
         profile.Enabled = true;
         profile.AllowNativeHardware = false;
-        profile.InputBankCount = Math.Max(profile.InputBankCount, CylinderBank + 1);
-        profile.OutputBankCount = Math.Max(profile.OutputBankCount, CylinderBank + 1);
+        Cylinders = SimulatedCylinderConfiguration.Load(cylinderMappingPath);
+        profile.InputBankCount = Math.Max(Math.Max(profile.InputBankCount, GeneralIoBank + 1),
+            Cylinders.Select(item => Math.Max(item.Io.RetractInput.Bank, item.Io.ExtendInput.Bank) + 1).DefaultIfEmpty().Max());
+        profile.OutputBankCount = Math.Max(Math.Max(profile.OutputBankCount, GeneralIoBank + 1),
+            Cylinders.Select(item => Math.Max(item.Io.RetractOutput.Bank, item.Io.ExtendOutput.Bank) + 1).DefaultIfEmpty().Max());
         _simulation = new SimulatedMotionCard(profile, _clock);
         _device = _simulation.Device;
-        _cylinderSettingsPath = cylinderSettingsPath;
-        var cylinderSettings = SimulatedCylinderSettings.Load(cylinderSettingsPath, out var loadMessage);
-        CylinderSettingsMessage = loadMessage;
-        _cylinder = _device.CreateCylinder(CylinderMapping, cylinderSettings, CylinderClock);
+        _cylinders = Cylinders.ToDictionary(cylinder => cylinder.Number, cylinder => CreateCylinder(cylinder, cylinderSettingsPath));
         TickCylinder();
         Axes = Array.AsReadOnly(profile.Axes);
         Coordinates = Array.AsReadOnly(profile.Coordinates);
@@ -185,7 +186,8 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
     public void Dispose()
     {
         if (_disposed) return;
-        _cylinder.Tick(CardConnected, allowMotion: false);
+        foreach (var cylinder in _cylinders.Values)
+            cylinder.Block.Tick(CardConnected, allowMotion: false);
         _disposed = true;
         _scanOwner = null;
         ReleaseJog();

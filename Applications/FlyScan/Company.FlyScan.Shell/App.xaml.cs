@@ -14,14 +14,16 @@ public partial class App : PrismApplication
     {
         var simulationDirectory = Path.GetDirectoryName(Path.GetFullPath(SimulationJournalPath))!;
         registry.RegisterSingleton<SimulatedIoMonitor>();
-        registry.RegisterInstance(new SimulatedMachine(
+        var machine = new SimulatedMachine(
             Path.Combine(AppContext.BaseDirectory, "Config", "FlyScan.13Axes.json"),
-            Path.Combine(simulationDirectory, "cylinder-settings.json")));
+            Path.Combine(simulationDirectory, "cylinder-settings.json"),
+            Path.Combine(AppContext.BaseDirectory, "Config", "FlyScan.Cylinders.json"));
+        registry.RegisterInstance(machine);
         registry.RegisterSingleton<SimulatedModePage>();
         registry.RegisterSingleton<SimulatedAxisPage>();
         registry.RegisterSingleton<SimulatedCylinderPage>();
         registry.RegisterInstance(new FlyScanStorage(SimulationJournalPath));
-        registry.RegisterInstance(new FlyScanHistory(Path.Combine(simulationDirectory, "history.sqlite")));
+        registry.RegisterInstance(new FlyScanHistory(Path.Combine(simulationDirectory, "history.sqlite"), cylinders: machine.Cylinders));
     }
 
     protected override Window CreateShell() => Container.Resolve<MainWindow>();
