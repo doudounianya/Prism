@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private readonly string? _historyLocation;
     private readonly CancellationTokenSource _preload = new();
     private readonly DispatcherTimer _axisRefresh = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly DispatcherTimer _cylinderRefresh = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly DispatcherTimer _summaryRefresh = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public MainWindow(SimulatedIoMonitor monitor, SimulatedMachine machine, SimulatedModePage mode,
@@ -44,6 +45,8 @@ public partial class MainWindow : Window
         CylinderPage.ParameterPageRequested += NavigateParameters;
         _axisRefresh.Tick += async (_, _) => await axis.RefreshAsync();
         _axisRefresh.Start();
+        _cylinderRefresh.Tick += (_, _) => machine.TickCylinder();
+        _cylinderRefresh.Start();
         ContentRendered += PreloadWorkspace;
         Closed += (_, _) =>
         {
@@ -52,6 +55,8 @@ public partial class MainWindow : Window
             _preload.Dispose();
             _axisRefresh.Stop();
             _summaryRefresh.Stop();
+            _cylinderRefresh.Stop();
+            cylinder.Dispose();
             ScanPage.Dispose();
             machine.Dispose();
             monitor.Dispose();
@@ -85,6 +90,9 @@ public partial class MainWindow : Window
 
     private void LoseFeedbackClicked(object sender, RoutedEventArgs e) => _machine.LoseFeedback();
     private void CompleteInitializationClicked(object sender, RoutedEventArgs e) => _machine.CompleteInitialization();
+
+    private void CylinderSensorSimulationClicked(object sender, RoutedEventArgs e) =>
+        _machine.SetSimulatedCylinderSensors(CylinderSensorSimulation.IsChecked == true);
 
     private void DisconnectClicked(object sender, RoutedEventArgs e)
     {

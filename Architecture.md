@@ -57,7 +57,7 @@ Applications/FlyScan/
 2. **执行设备初始化。** 操作员从公共模式页发起初始化。PLC HMI 按既有握手向 PLC 提出请求。FlyScan 在上位机运行设备初始化流程，按产品配置完成回原点、必要的机构检查和就绪确认。工作台可分别显示「控制卡就绪」和「设备初始化完成」。
 3. **管理运行与退出。** FlyScan 设备服务负责后台采集、手动请求与自动时序的协调、断线处置和退出收尾。界面消费反馈快照。停止和资源释放由设备服务根据有效反馈确认，重连后从新会话重新检查状态。
 
-当前 FlyScan 构建使用 `SimulatedMachine` 创建并释放仿真控制卡，模式、轴和 IO 公共页已有仿真适配。首台飞拍的气缸页显示点位待配置。实卡装配、机型的配置下载和气缸功能块按本节边界接入，并各自验证。 [仿真设备](Applications/FlyScan/Company.FlyScan.Runtime/SimulatedMachine.cs) · [仿真气缸页](Applications/FlyScan/Company.FlyScan.Runtime/SimulatedCylinderPage.cs)
+当前 FlyScan 构建使用 `SimulatedMachine` 创建并释放仿真控制卡，模式、轴、IO 和气缸公共页已有仿真适配。双作用气缸仿真使用独立 IO 分组。实卡装配、配置下载和现场气缸点位按本节边界接入并各自验证。 [仿真设备](Applications/FlyScan/Company.FlyScan.Runtime/SimulatedMachine.cs) · [仿真气缸页](Applications/FlyScan/Company.FlyScan.Runtime/SimulatedCylinderPage.cs)
 
 ### 轴回原点
 
@@ -69,7 +69,7 @@ Applications/FlyScan/
 
 - **IO 监控。** `IIoMonitor` 为两种产品提供 DI、DO、数据质量和更新时间。PLC HMI 读取 PLC 点表，FlyScan 读取控制卡快照。
 - **输出控制。** FlyScan 通过设备服务执行允许手动操作的 DO。服务校验模式、权限、点位配置和占用。由气缸功能块或自动时序持有的输出，通过对应设备的操作入口请求。
-- **气缸控制。** 公共气缸页通过 `ICylinderParameterPage` 发出伸出、缩回、复位等请求。PLC HMI 写入 PLC 气缸请求并读取 PLC 功能块的状态。FlyScan 气缸功能块在上位机处理互锁、方向输出、到位反馈、超时、单作用和虚拟传感器，再通过控制卡驱动访问 IO。页面可同时显示原始输入、到位结果和到位来源。
+- **气缸控制。** 公共气缸页通过 `ICylinderParameterPage` 发出伸出、缩回、复位等请求。PLC HMI 写入 PLC 气缸请求并读取 PLC 功能块的状态。FlyScan 的 `CylinderFunctionBlock` 由设备服务通过控制器契约访问 IO，在上位机处理双作用气缸的方向互锁、到位延时、超时与虚拟传感器。公共页面显示原始 DI、到位结果和到位来源。调试权限和反馈有效性由应用校验。 仿真的到位延时、超时、模拟时间和虚拟传感器选项随本机配置保存，重启只恢复参数。
 
 ### 飞拍时序的接入点
 

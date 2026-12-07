@@ -1,29 +1,210 @@
+using Company.FlyScan.Device;
 using Company.Hmi.Contracts;
+using System.ComponentModel;
+using System.Globalization;
 
 namespace Company.FlyScan.Runtime;
 
-/// <summary>首台飞拍尚无气缸点位映射，共用页显示待配置。</summary>
-public sealed class SimulatedCylinderPage : ICylinderParameterPage
+/// <summary>把飞拍设备的气缸状态适配到公共参数页。权限与提交上下文属于应用。</summary>
+public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPropertyChanged, IDisposable
 {
+    private readonly SimulatedMachine _machine;
+    private bool _visible;
+    private int _viewRevision;
+    private string _message = "";
+
+    public SimulatedCylinderPage(SimulatedMachine machine)
+    {
+        _machine = machine;
+        machine.CylinderChanged += CylinderChanged;
+        machine.PropertyChanged += MachineChanged;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<string> Devices { get; } = ["IMC30G-E 仿真"];
     public string SelectedDevice { get => Devices[0]; set { } }
-    public IReadOnlyList<object> Components => [];
-    public object? SelectedComponent { get => null; set { } }
-    public string CurrentState => "待配置";
-    public string StateColor => "#8795A4";
-    public string OperationMessage => "气缸 IO 点位待配置。";
-    public bool CanUseControls => false;
-    public bool HasAlarmFeedback => false;
-    public bool HasExtendedCylinderFields => false;
-    public object? PlcFeedback => null;
-    public object? Options => null;
-    public string PlcAlarmText => "待配置";
-    public string SensorSource => "待配置";
-    public object? Retract => null;
-    public object? Extend => null;
-    public IReadOnlyList<object> Directions => [];
+    public IReadOnlyList<Component> Components { get; } = [new("仿真双作用气缸")];
+    public Component SelectedComponent { get => Components[0]; set { } }
+
+    private CylinderFeedback Feedback => _machine.Cylinder;
+    private CylinderSettings Settings => _machine.CylinderConfiguration;
+    public bool CanUseControls => _visible && _machine.CanAdjust && Feedback.Ready;
+    private bool CanEdit => CanUseControls && Feedback.Command is null && Feedback.Alarm == CylinderAlarm.None;
+    public bool HasAlarmFeedback => true;
+    public bool HasExtendedCylinderFields => true;
+    public string SensorSource => Settings.VirtualSensor ? "虚拟传感器 · 上位机定时模拟" : "仿真到位输入 · DI";
+    public string OperationMessage => CanUseControls && _message.Length != 0 ? _message :
+        _machine.CylinderSettingsMessage ?? "可查看气缸反馈。手动调试并具有操作权限时可控制气缸和修改参数。";
+
+    public string CurrentState => Feedback switch
+    {
+        { Ready: false } => "反馈未知",
+        { Alarm: not CylinderAlarm.None } => PlcAlarmText,
+        { Command: CylinderDirection.Extend } => "伸出中",
+        { Command: CylinderDirection.Retract } => "缩回中",
+        { Reached: CylinderDirection.Extend } => Settings.VirtualSensor ? "已伸出（模拟）" : "已伸出",
+        { Reached: CylinderDirection.Retract } => Settings.VirtualSensor ? "已缩回（模拟）" : "已缩回",
+        { ExtendInput: true } when !Settings.VirtualSensor => "已伸出",
+        { RetractInput: true } when !Settings.VirtualSensor => "已缩回",
+        _ => "未到位"
+    };
+
+    public string StateColor => Feedback.Alarm != CylinderAlarm.None ? "#D84436" :
+        Feedback.Command is not null ? "#E56C22" :
+        CurrentState.StartsWith("已", StringComparison.Ordinal) ? "#159947" : "#8795A4";
+
+    public string PlcAlarmText => Feedback.Alarm switch
+    {
+        CylinderAlarm.ExtendTimeout => "伸出超时报警",
+        CylinderAlarm.RetractTimeout => "缩回超时报警",
+        CylinderAlarm.ConflictingInputs => "到位输入冲突报警",
+        CylinderAlarm.FeedbackLost => "气缸反馈中断报警",
+        CylinderAlarm.OutputFault => "线圈输出异常报警",
+        _ => Feedback.Ready ? "无报警" : "未知"
+    };
+
+    public DirectionRow Retract => Direction(CylinderDirection.Retract);
+    public DirectionRow Extend => Direction(CylinderDirection.Extend);
+    public IReadOnlyList<DirectionRow> Directions => [Retract, Extend];
+
+    // 共用视图沿用既有字段名。此处提供的是上位机设备服务反馈。
+    public DeviceFeedback PlcFeedback => new(
+        new(Feedback.Ready ? StateCode().ToString(CultureInfo.InvariantCulture) : "—"),
+        new(((int)Feedback.Alarm).ToString(CultureInfo.InvariantCulture)),
+        Number(Feedback.ActionCount, ""),
+        new(Feedback.RetractOutput), new(Feedback.ExtendOutput));
+
+    public ConfigurationFields Options => new(
+        new(null, "双作用气缸", "", "False", false, false),
+        new(EditKey.VirtualSensor, "虚拟传感器", "", Settings.VirtualSensor.ToString(), Settings.VirtualSensor, CanEdit),
+        Editable(EditKey.RetractSimulation, "模拟缩回时间", Settings.Retract.SimulationTime),
+        Editable(EditKey.ExtendSimulation, "模拟伸出时间", Settings.Extend.SimulationTime));
+
     public void SelectComponent(int offset) { }
-    public Task SetViewVisibleAsync(bool visible) => Task.CompletedTask;
-    public Task OperateAsync(string action, int? position = null) => Task.CompletedTask;
-    public ParameterEntry? BeginEntry(object field) => null;
+
+    public Task SetViewVisibleAsync(bool visible)
+    {
+        if (_visible == visible) return Task.CompletedTask;
+        _visible = visible;
+        _viewRevision++;
+        Changed();
+        return Task.CompletedTask;
+    }
+
+    public Task OperateAsync(string action, int? position = null)
+    {
+        if (!_visible) return Task.CompletedTask;
+        _machine.TryOperateCylinder(action, out _message);
+        Changed();
+        return Task.CompletedTask;
+    }
+
+    public ParameterEntry? BeginEntry(object field)
+    {
+        if (!CanEdit || field is not ValueField { Key: { } key, CanEdit: true } value) return null;
+        var config = Settings;
+        var context = _machine.ContextVersion;
+        var view = _viewRevision;
+        return new ParameterEntry(value.Name, value.Unit, value.Value, false, Validate, input =>
+        {
+            if (CanEdit && view == _viewRevision && context == _machine.ContextVersion && config == Settings &&
+                ApplyValue(config, key, input) is { } next)
+                _message = _machine.ConfigureCylinder(next);
+            else _message = "操作条件或参数已变化，请重新打开参数设置。";
+            Changed();
+            return Task.CompletedTask;
+        }) { IsBoolean = key == EditKey.VirtualSensor };
+
+        string? Validate(string input) => ApplyValue(config, key, input)?.IsValid() == true
+                ? null : "请输入有效值。报警延时须大于到位延时，时间范围为 0～60000 ms，模拟时间至少 1 ms。";
+    }
+
+    private static CylinderSettings? ApplyValue(CylinderSettings config, EditKey key, string input)
+    {
+        if (key == EditKey.VirtualSensor)
+            return bool.TryParse(input, out bool enabled) ? config with { VirtualSensor = enabled } : null;
+        if (!int.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ms) || ms is < 0 or > 60_000)
+            return null;
+        return key switch
+        {
+            EditKey.RetractArrival => config with { Retract = config.Retract with { ArrivalDelay = ms } },
+            EditKey.ExtendArrival => config with { Extend = config.Extend with { ArrivalDelay = ms } },
+            EditKey.RetractTimeout => config with { Retract = config.Retract with { Timeout = ms } },
+            EditKey.ExtendTimeout => config with { Extend = config.Extend with { Timeout = ms } },
+            EditKey.RetractSimulation when ms > 0 => config with { Retract = config.Retract with { SimulationTime = ms } },
+            EditKey.ExtendSimulation when ms > 0 => config with { Extend = config.Extend with { SimulationTime = ms } },
+            _ => null
+        };
+    }
+
+    private DirectionRow Direction(CylinderDirection direction)
+    {
+        bool retract = direction == CylinderDirection.Retract;
+        var timing = Settings.For(direction);
+        var name = retract ? "缩回" : "伸出";
+        bool? Known(bool value) => Feedback.Ready ? value : null;
+        bool alarm = Feedback.Alarm switch
+        {
+            CylinderAlarm.None => false,
+            CylinderAlarm.RetractTimeout => retract,
+            CylinderAlarm.ExtendTimeout => !retract,
+            _ => true
+        };
+        return new DirectionRow(name, new(Known(Feedback.Command == direction)),
+            new(retract ? Feedback.RetractInput : Feedback.ExtendInput), new(Known(Feedback.Reached == direction)),
+            new(alarm ? true : Known(false)), Number(retract ? Feedback.RetractElapsed : Feedback.ExtendElapsed),
+            Editable(retract ? EditKey.RetractArrival : EditKey.ExtendArrival, name + "到位延时", timing.ArrivalDelay),
+            Editable(retract ? EditKey.RetractTimeout : EditKey.ExtendTimeout, name + "报警延时", timing.Timeout));
+    }
+
+    private int StateCode() => Feedback.Alarm != CylinderAlarm.None ? 5 : Feedback.Command switch
+    {
+        CylinderDirection.Extend => 1,
+        CylinderDirection.Retract => 3,
+        _ when Feedback.Reached == CylinderDirection.Extend || (!Settings.VirtualSensor && Feedback.ExtendInput == true) => 2,
+        _ when Feedback.Reached == CylinderDirection.Retract || (!Settings.VirtualSensor && Feedback.RetractInput == true) => 4,
+        _ => 0
+    };
+
+    private ValueField Editable(EditKey key, string name, int value) =>
+        new(key, name, "ms", value.ToString(CultureInfo.InvariantCulture), null, CanEdit);
+    private static ValueField Number(int value, string unit = "ms") =>
+        new(null, "", unit, value.ToString(CultureInfo.InvariantCulture), null, false);
+    private void CylinderChanged(object? sender, EventArgs e) => Changed();
+    private void MachineChanged(object? sender, PropertyChangedEventArgs e) => Changed();
+    private void Changed() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+
+    public void Dispose()
+    {
+        _machine.CylinderChanged -= CylinderChanged;
+        _machine.PropertyChanged -= MachineChanged;
+    }
+
+    public sealed record Component(string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    public enum EditKey { RetractArrival, ExtendArrival, RetractTimeout, ExtendTimeout,
+        RetractSimulation, ExtendSimulation, VirtualSensor }
+    public sealed record Signal(bool? DisplayBooleanValue)
+    {
+        public string State => DisplayBooleanValue switch { true => "有效 · ON", false => "有效 · OFF", _ => "未知" };
+    }
+    public sealed record FieldEdit(string Draft, bool CanEdit)
+    {
+        public string Result => CanEdit ? "点击修改参数" : "只读";
+    }
+    public sealed record ValueField(EditKey? Key, string Name, string Unit, string Value, bool? DisplayBooleanValue, bool CanEdit)
+    {
+        public FieldEdit Edit => new(Value, CanEdit);
+        public string State => CanEdit ? "可修改" : "只读";
+    }
+    public sealed record DisplayNumber(string Value);
+    public sealed record DirectionRow(string Direction, Signal CommandFeedback, Signal Sensor, Signal Complete,
+        Signal Alarm, ValueField Elapsed, ValueField ArrivalDelay, ValueField AlarmDelay);
+    public sealed record DeviceFeedback(DisplayNumber StateCode, DisplayNumber AlarmCode, ValueField ActionCount,
+        Signal RetractOutput, Signal ExtendOutput);
+    public sealed record ConfigurationFields(ValueField SingleAct, ValueField VirtualSensor,
+        ValueField RetractSimulationTime, ValueField ExtendSimulationTime);
 }

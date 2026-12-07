@@ -14,6 +14,13 @@ namespace Company.Hmi.Presentation;
 
 public partial class CylinderParameterView : UserControl
 {
+    public static readonly DependencyProperty FeedbackTitleProperty = DependencyProperty.Register(
+        nameof(FeedbackTitle), typeof(string), typeof(CylinderParameterView), new PropertyMetadata("PLC 反馈"));
+    public static readonly DependencyProperty VirtualSensorHintProperty = DependencyProperty.Register(
+        nameof(VirtualSensorHint), typeof(string), typeof(CylinderParameterView), new PropertyMetadata("开启后由 PLC 定时模拟到位"));
+
+    public string FeedbackTitle { get => (string)GetValue(FeedbackTitleProperty); set => SetValue(FeedbackTitleProperty, value); }
+    public string VirtualSensorHint { get => (string)GetValue(VirtualSensorHintProperty); set => SetValue(VirtualSensorHintProperty, value); }
     public event Action<string>? ParameterPageRequested;
 
     private void ParameterPageClicked(object sender, RoutedEventArgs e)

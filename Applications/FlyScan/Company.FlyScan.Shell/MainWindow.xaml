@@ -68,6 +68,8 @@
                     <Button Margin="0,0,14,6" Padding="9,4" Content="初始化完成" Click="CompleteInitializationClicked" />
                     <Button Margin="0,0,6,6" Padding="9,4" Content="模拟断开" Click="DisconnectClicked" />
                     <Button Margin="0,0,0,6" Padding="9,4" Content="模拟重连" Click="ReconnectClicked" />
+                    <CheckBox x:Name="CylinderSensorSimulation" Content="仿真气缸到位输入" Margin="14,0,0,6"
+                              IsChecked="True" Click="CylinderSensorSimulationClicked"/>
                 </WrapPanel>
             </Expander>
         </Border>
@@ -113,7 +115,7 @@
             <TabItem x:Name="ParametersTab" Header="参数设置">
                 <local:ResidentTabControl x:Name="ParameterPages" Template="{StaticResource PageContent}">
                     <TabItem x:Name="AxisTab"><hmi:AxisParameterView x:Name="AxisPage"/></TabItem>
-                    <TabItem x:Name="CylinderTab"><hmi:CylinderParameterView x:Name="CylinderPage"/></TabItem>
+                    <TabItem x:Name="CylinderTab"><hmi:CylinderParameterView x:Name="CylinderPage" FeedbackTitle="上位机气缸反馈" VirtualSensorHint="开启后由上位机定时模拟到位"/></TabItem>
                 </local:ResidentTabControl>
             </TabItem>
             <TabItem x:Name="AlarmsTab" Header="报警监控">

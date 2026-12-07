@@ -26,7 +26,11 @@ public sealed record ScanAlarmReport(IReadOnlyList<ScanAlarm> Alarms, IReadOnlyL
 public sealed class FlyScanHistory : IDisposable
 {
     private static readonly (string Code, string Name, string Severity, int Bit)[] Definitions =
-        [("CARD", "运动卡告警", "故障", 1), ("ESTOP", "急停", "急停", 2)];
+        [("CARD", "运动卡告警", "故障", 1), ("ESTOP", "急停", "急停", 2),
+         ("CYLINDER", "气缸报警", "故障", 4)];
+
+    public static IReadOnlyList<(string Code, string Name, string Severity)> AlarmSignals { get; } =
+        Array.AsReadOnly(Definitions.Select(item => (item.Code, item.Name, item.Severity)).ToArray());
     private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxSampleGap = TimeSpan.FromSeconds(5);
     private const string ReadObservation = "SELECT id,stamp,observed_until,session,connected,flags FROM observations";
@@ -120,11 +124,11 @@ public sealed class FlyScanHistory : IDisposable
     public long ProductionRevision { get; private set; }
     public long OperationRevision { get; private set; }
 
-    public void Observe(bool connected, bool alarm, bool emergency)
+    public void Observe(bool connected, bool alarm, bool emergency, bool cylinderAlarm = false)
     {
         try
         {
-            SaveObservation(connected, (alarm ? 1 : 0) | (emergency ? 2 : 0));
+            SaveObservation(connected, (alarm ? 1 : 0) | (emergency ? 2 : 0) | (cylinderAlarm ? 4 : 0));
         }
         catch (SqliteException)
         {

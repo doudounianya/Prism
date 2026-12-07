@@ -166,8 +166,8 @@ internal sealed class FlyAlarmPage : HistoryPage
     public string Range => RangeText;
     public string ActiveCountText => History.Online ? _rows.Count(row => row.StateText == "活动").ToString() : "—";
     public string FaultCountText => ActiveCountText;
-    public string FaultCountNote => "运动卡告警与急停";
-    public string UnknownCountText => History.Online ? "0" : "2";
+    public string FaultCountNote => "运动卡、急停及气缸告警";
+    public string UnknownCountText => History.Online ? "0" : FlyScanHistory.AlarmSignals.Count.ToString(CultureInfo.InvariantCulture);
     public bool CanNext => (_page + 1) * _pageSize < _rows.Length;
     public bool CanPrevious => _page > 0;
     public string Paging => $"第 {_page + 1} / {Math.Max(1, (_rows.Length + _pageSize - 1) / _pageSize)} 页 · 共 {_rows.Length} 条";
@@ -284,10 +284,10 @@ internal sealed class FlyAlarmPage : HistoryPage
         var active = live.Alarms.ToDictionary(item => item.Code);
         _rows = live.Online
             ? active.Values.Select(item => AlarmRow.From(item, DateTimeOffset.MinValue, now, false)).ToArray()
-            : new[] { ("CARD", "运动卡告警", "故障"), ("ESTOP", "急停", "急停") }
-                .Select(item => active.TryGetValue(item.Item1, out var existing)
+            : FlyScanHistory.AlarmSignals
+                .Select(item => active.TryGetValue(item.Code, out var existing)
                     ? AlarmRow.From(existing, DateTimeOffset.MinValue, now, true)
-                    : AlarmRow.Unknown(item.Item1, item.Item2, item.Item3)).ToArray();
+                    : AlarmRow.Unknown(item.Code, item.Name, item.Severity)).ToArray();
         if (_selected is AlarmRow previous)
             _selected = _rows.FirstOrDefault(item => item.Alarm == previous.Alarm);
         Summary = live.Online ? "运动卡仿真 · 在线" : "运动卡仿真 · 等待可确认反馈";

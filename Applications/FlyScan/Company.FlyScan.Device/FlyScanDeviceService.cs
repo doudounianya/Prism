@@ -73,5 +73,8 @@ public sealed class FlyScanDeviceService : IDisposable
     public bool WriteOutput(uint bank, int bit, bool value, out string message) =>
         _controller.WriteOutput(new DigitalPointState(bank, bit), value, out message);
 
+    public CylinderFunctionBlock CreateCylinder(CylinderIo io, CylinderSettings settings, TimeProvider clock) =>
+        new(this, io, settings, clock);
+
     public void Dispose() => _controller.Close();
 }

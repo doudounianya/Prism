@@ -51,6 +51,10 @@ internal static partial class Program
             Check(!history.RecordCompletion(workpieces[0], evening.AddDays(1), "G4-REOPEN"),
                 "duplicate completion preserves the original shift and history");
         }
+        File.WriteAllText(Path.Combine(data, "cylinder-settings.json"), """
+            {"retract":{"arrivalDelay":70,"timeout":850,"simulationTime":220},
+             "extend":{"arrivalDelay":90,"timeout":950,"simulationTime":260},"virtualSensor":true}
+            """);
         File.WriteAllText(Path.Combine(data, HistoryFixtureFile),
             JsonSerializer.Serialize(new HistoryFixture(day, alarmStart, todayPiece)));
     }
@@ -60,6 +64,17 @@ internal static partial class Program
         var fixture = JsonSerializer.Deserialize<HistoryFixture>(File.ReadAllText(Path.Combine(data, HistoryFixtureFile)))
             ?? throw new InvalidDataException("The package history fixture is missing.");
         var pages = Named<TabControl>("Pages");
+        await Open("ParametersTab");
+        Named<TabControl>("ParameterPages").SelectedItem = Named<TabItem>("CylinderTab");
+        await Idle();
+        var cylinderView = Named<CylinderParameterView>("CylinderPage");
+        var cylinder = (SimulatedCylinderPage)cylinderView.DataContext;
+        var machine = ((Company.FlyScan.Shell.MainWindow)window).Machine;
+        Check(cylinderView.IsVisible && cylinder.Options.VirtualSensor.DisplayBooleanValue == true &&
+            cylinder.Retract.ArrivalDelay.Value == "70" && cylinder.Extend.AlarmDelay.Value == "950" &&
+            cylinder.Options.ExtendSimulationTime.Value == "260" && !cylinder.CanUseControls &&
+            machine.Cylinder is { Command: null, RetractOutput: false, ExtendOutput: false },
+            "a reopened FlyScan package displays restored cylinder settings with both outputs off");
         await Open("AlarmsTab");
         var realtime = Named<RealtimeAlarmView>("RealtimePage");
         var realtimeTable = Table(realtime);

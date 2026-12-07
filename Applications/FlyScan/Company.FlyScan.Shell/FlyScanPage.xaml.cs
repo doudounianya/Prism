@@ -1,3 +1,4 @@
+using Company.FlyScan.Device;
 using Company.FlyScan.Runtime;
 using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
@@ -221,10 +222,11 @@ public partial class FlyScanPage : UserControl, IDisposable
 
     private void ObserveSignals()
     {
-        if (_flow is null || _history is null || _machine is null) return;
+        if (_history is null || _machine is null) return;
         try
         {
-            _history.Observe(_machine.CardConnected, AlarmSignal.IsChecked == true, EmergencySignal.IsChecked == true);
+            _history.Observe(_machine.CardConnected, AlarmSignal.IsChecked == true, EmergencySignal.IsChecked == true,
+                _machine.Cylinder.Alarm != CylinderAlarm.None);
             _recordError = null;
         }
         catch (SqliteException ex) { _recordError = ex.Message; }

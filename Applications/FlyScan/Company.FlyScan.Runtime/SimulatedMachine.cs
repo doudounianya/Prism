@@ -32,15 +32,20 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
         new(40, "初始化"), new(50, "运行"), new(60, "维护任务"), new(70, "急停")
     ];
 
-    public SimulatedMachine(string profilePath)
+    public SimulatedMachine(string profilePath, string? cylinderSettingsPath = null)
     {
         var profile = MotionConfigurationFile.Load(profilePath);
         profile.Enabled = true;
         profile.AllowNativeHardware = false;
-        profile.InputBankCount = Math.Max(profile.InputBankCount, GeneralIoBank + 1);
-        profile.OutputBankCount = Math.Max(profile.OutputBankCount, GeneralIoBank + 1);
+        profile.InputBankCount = Math.Max(profile.InputBankCount, CylinderBank + 1);
+        profile.OutputBankCount = Math.Max(profile.OutputBankCount, CylinderBank + 1);
         _simulation = new SimulatedMotionCard(profile, _clock);
         _device = _simulation.Device;
+        _cylinderSettingsPath = cylinderSettingsPath;
+        var cylinderSettings = SimulatedCylinderSettings.Load(cylinderSettingsPath, out var loadMessage);
+        CylinderSettingsMessage = loadMessage;
+        _cylinder = _device.CreateCylinder(CylinderMapping, cylinderSettings, CylinderClock);
+        TickCylinder();
         Axes = Array.AsReadOnly(profile.Axes);
         Coordinates = Array.AsReadOnly(profile.Coordinates);
         Synchronizations = Array.AsReadOnly(profile.Synchronizations);
@@ -117,6 +122,7 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
         ++ContextVersion;
         ReleaseJog();
         _device.Stop(null, Status == 70 ? StopMode.Immediate : StopMode.Decelerate, out _);
+        TickCylinder();
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
     }
 
@@ -179,6 +185,7 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
     public void Dispose()
     {
         if (_disposed) return;
+        _cylinder.Tick(CardConnected, allowMotion: false);
         _disposed = true;
         _scanOwner = null;
         ReleaseJog();

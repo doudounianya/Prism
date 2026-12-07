@@ -237,10 +237,7 @@ internal static partial class Program
         Click(axisView, "气缸参数");
         await Idle();
         var cylinder = Walk<CylinderParameterView>(window).Single();
-        var cylinderModel = (SimulatedCylinderPage)cylinder.DataContext;
-        Check(cylinderModel.CurrentState == "待配置" && !cylinderModel.CanUseControls
-            && Walk<Button>(cylinder).Where(b => Equals(b.Content,"缩回") || Equals(b.Content,"伸出")).All(b => !b.IsEnabled),
-            "unmapped cylinder has no enabled output actions");
+        await VerifyCylinder(window, cylinder, journal);
         Capture(window,evidence,"fly-cylinder");
         Click(cylinder, "轴参数");
         await Idle();
@@ -429,7 +426,7 @@ internal static partial class Program
             {
                 Signal("AlarmSignal", false);
                 await Wait(() => Scan<CheckBox>("ConnectedSignal").IsChecked == true &&
-                    Table(realtime).Items.Cast<object>().Count(row => Field(row, "StateText") == "未知") == 2,
+                    Table(realtime).Items.Cast<object>().Count(row => Field(row, "StateText") == "未知") == 3,
                     "G4 real-time alarm shows an observation write failure as unknown while the card remains connected");
             }
             finally
@@ -442,8 +439,8 @@ internal static partial class Program
         await Wait(() => Table(realtime).Items.Cast<object>().Any(row => Field(row, "StateText") == "活动"),
             "G4 real-time alarm resumes on the next persisted observation without changing the card connection");
         Signal("ConnectedSignal", false);
-        await Wait(() => Table(realtime).Items.Cast<object>().Count(row => Field(row, "StateText") == "未知") == 2,
-            "G4 shared real-time alarm distinguishes both unknown signals after disconnect");
+        await Wait(() => Table(realtime).Items.Cast<object>().Count(row => Field(row, "StateText") == "未知") == 3,
+            "G4 shared real-time alarm marks all three alarm sources unknown after disconnect");
         Check(StatusText("CardConnection").Text == "运动卡通讯　断开", "status bar shows the scan disconnect");
         Signal("AlarmSignal", false);
         Signal("ConnectedSignal", true);
@@ -454,6 +451,9 @@ internal static partial class Program
         Check(alarmHistory.IsVisible && Table(alarmHistory).Items.Cast<object>().Any(row =>
             Field(row, "ObservedDuration")?.Contains("缺口未知", StringComparison.Ordinal) == true),
             "G4 shared alarm history shows observed duration and uncertain gap");
+        Check(Table(alarmHistory).Items.Cast<object>().Any(row =>
+            Field(row, "Alarm") == "CYLINDER" && Field(row, "StateText") == "已解除"),
+            "FlyScan alarm history retains the cylinder alarm after reset");
         Capture(window, evidence, "fly-alarm-history");
         Click(alarmHistory, "报警分析");
         await Idle();
