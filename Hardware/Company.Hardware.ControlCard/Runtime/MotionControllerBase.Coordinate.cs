@@ -1,8 +1,8 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 
 namespace Company.Hardware.ControlCard;
 
-/// <summary>坐标系状态、XYZ 路径和轨迹任务；集中维护暂停恢复、路径校验及参与轴占用。</summary>
+/// <summary>坐标系状态、直线路径和轨迹任务；集中维护暂停恢复、路径校验及参与轴占用。</summary>
 public abstract partial class MotionControllerBase
 {
     #region 坐标系状态与直线路径
@@ -33,8 +33,8 @@ public abstract partial class MotionControllerBase
         catch { foreach (var state in CoordinateStateBuffer) state.Valid = false; throw; }
     }, out _);
 
-    /// <summary>XYZ 路径是全直线轨迹的便捷入口，统一使用轨迹任务的占用、参数快照和异常处理。</summary>
-    public bool MoveLinearPath(CoordinateId coordinateId, List<Position3D> points, out string message) => Execute("XYZ直线轨迹启动", () =>
+    /// <summary>直线路径是轨迹任务的便捷入口，统一使用轨迹任务的占用、参数快照和异常处理。</summary>
+    public bool MoveLinearPath(CoordinateId coordinateId, List<Position3D> points, out string message) => Execute("直线轨迹启动", () =>
     {
         Require(points is not null && points.Count is > 0 and <= 10000 && points.All(x => x is not null), "轨迹点列表为空或超出数量上限。");
         return StartTrajectoryCore(coordinateId, points.Select(x => new TrajectorySegment(TrajectorySegmentKind.Line, x.X, x.Y, x.Z)).ToArray());
@@ -49,7 +49,7 @@ public abstract partial class MotionControllerBase
         {
             state.Paused = true;
             var config = Configuration.Coordinates.Single(x => x.CoordinateId == coordinateId);
-            foreach (var axis in new[] { config.XAxis, config.YAxis, config.ZAxis })
+            foreach (var axis in config.Axes)
             {
                 State(axis).Paused = true;
                 if (_pending.Remove(axis, out var motion)) _pausedMotion[axis] = motion;
@@ -63,12 +63,12 @@ public abstract partial class MotionControllerBase
         var state = RefreshCoordinate(coordinateId);
         Require(state.Exist && state.Paused && !state.Busy && !state.Alarm, "坐标系未暂停、仍运动或报警。");
         var config = Configuration.Coordinates.Single(x => x.CoordinateId == coordinateId);
-        foreach (var axis in new[] { config.XAxis, config.YAxis, config.ZAxis }) MotionAxis(axis, allowPaused: true, allowedOwner: coordinateId);
+        foreach (var axis in config.Axes) MotionAxis(axis, allowPaused: true, allowedOwner: coordinateId);
         bool result = ResumeCoordinateCore(coordinateId);
         if (result)
         {
             state.Paused = false;
-            foreach (var axis in new[] { config.XAxis, config.YAxis, config.ZAxis })
+            foreach (var axis in config.Axes)
             {
                 State(axis).Paused = false;
                 if (_pausedMotion.Remove(axis, out var motion)) MarkPending(axis, motion.Target, motion.Home, motion.Coordinate);
@@ -88,7 +88,7 @@ public abstract partial class MotionControllerBase
             state.Paused = false;
             if (_coordinateClaims.TryGetValue(coordinateId, out var claim)) ReleaseCoordinateClaim(claim);
             var config = Configuration.Coordinates.Single(x => x.CoordinateId == coordinateId);
-            foreach (var axis in new[] { config.XAxis, config.YAxis, config.ZAxis })
+            foreach (var axis in config.Axes)
             {
                 // 清空闲坐标系不能解除同轴上独立运动或另一个坐标系的待确认门控。
                 bool ownPending = _pending.TryGetValue(axis, out var motion) && motion.Coordinate == coordinateId;
@@ -152,13 +152,6 @@ public abstract partial class MotionControllerBase
         }
     }
 
-    private AxisId[] CoordinateAxes(CoordinateConfiguration config)
-    {
-        AxisId[] axes = [config.XAxis, config.YAxis, config.ZAxis];
-        Require(axes.All(x => x.IsValid && AxisIds.Contains(x)) && axes.Distinct().Count() == 3, "XYZ轴映射无效或重复。");
-        return axes;
-    }
-
     public bool StartTrajectory(CoordinateId coordinateId, IReadOnlyList<TrajectorySegment> segments, out string message)
         => Execute("轨迹任务启动", () => StartTrajectoryCore(coordinateId, segments), out message);
 
@@ -173,7 +166,7 @@ public abstract partial class MotionControllerBase
         Require(config.CoordinateEnabled, "此坐标系未启用。");
         if (_coordinateClaims.ContainsKey(coordinate)) RefreshCoordinate(coordinate);
         Require(!_coordinateClaims.ContainsKey(coordinate), "此坐标系仍有未完成或未清理的任务。");
-        var axes = CoordinateAxes(config);
+        var axes = config.Axes;
         var states = axes.Select(x => MotionAxis(x)).ToArray();
         ValidateTrajectory(copy, axes, states, config);
         var claimedAxes = axes.Concat(Configuration.Synchronizations.Where(s => s.Enabled && axes.Contains(s.MasterAxis)).Select(s => s.SlaveAxis)).Distinct().ToArray();
@@ -261,7 +254,10 @@ public abstract partial class MotionControllerBase
             throw new NotSupportedException("当前驱动尚未适配圆弧轨迹。");
         return SubmitLinearPathCore(coordinate, segments.Select(x => new Position3D { X = x.X, Y = x.Y, Z = x.Z }).ToList(), config);
     }
-    protected virtual bool DoPrepareCoordinate(CoordinateId coordinate, CoordinateConfiguration config) => true;
+    protected virtual bool DoPrepareCoordinate(CoordinateId coordinate, CoordinateConfiguration config)
+        => config.Axes.Length == 3
+            ? true
+            : throw new NotSupportedException("当前驱动尚未适配两轴插补。");
     protected virtual bool CancelTrajectoryCore(CoordinateId coordinate) => throw new NotSupportedException("此驱动尚未适配完整轨迹取消，请使用原停止及清理接口。");
 
     private void ValidateTrajectory(TrajectorySegment[] segments, AxisId[] axes, AxisState[] states, CoordinateConfiguration config)
@@ -274,12 +270,14 @@ public abstract partial class MotionControllerBase
         foreach (var value in start) Require(double.IsFinite(value), "轨迹起点反馈无效。");
         void CheckPosition(double[] position)
         {
-            for (int i = 0; i < 3; i++) CheckTarget(states[i], AxisConfig(axes[i]), position[i]);
+            for (int i = 0; i < axes.Length; i++) CheckTarget(states[i], AxisConfig(axes[i]), position[i]);
         }
         CheckPosition(start);
         foreach (var segment in segments)
         {
             Require(Enum.IsDefined(segment.Kind), "未知轨迹类型。");
+            Require(axes.Length == 3 || segment is { Kind: TrajectorySegmentKind.Line, Z: 0 },
+                "两轴坐标组仅支持直线，第三分量必须为零。");
             double[] end = [segment.X, segment.Y, segment.Z]; CheckPosition(end);
             Require(double.IsFinite(segment.CenterU) && double.IsFinite(segment.CenterV), "圆心偏移必须有限。");
             if (segment.Kind != TrajectorySegmentKind.Line)

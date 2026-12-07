@@ -27,7 +27,7 @@ WINDOWS_DEVICES = {"aux", "con", "nul", "prn", "conin$", "conout$"} | {
 FULL_OFFLINE_CHECKS = {
     "package-PlcHmi", "package-FlyScan", "shared-ui", "package-source-inputs",
     "source-snapshot", "architecture", "h0", "package-verifier", "build-debug", "build-release", "build-warning-baseline",
-    "build-flyscan-debug",
+    "build-flyscan-debug", "build-motionbench-release",
     "Headless.Smoke", "Platform.Smoke", "HmiAuthorization.Smoke", "Runtime.Smoke",
     "Motion.Configuration.Smoke", "FlyScan.Workflow.Smoke", "FlyScan.Cylinders.Smoke", "SharedIo.Smoke", "SharedControlPages.Smoke",
     "flyscan-native-cylinder-page",
@@ -217,6 +217,7 @@ def verify_source(results, output, restore_source, desktop, full_offline, mysql_
         }
         release_built = build_results["Release"]
         run("build-flyscan-debug", ["dotnet", "build", "PrismFramework.sln", "-c", "FlyScanDebug", "-m:1", *msbuild])
+        run("build-motionbench-release", ["dotnet", "build", "PrismFramework.sln", "-c", "MotionBenchRelease", "-m:1", *msbuild])
         if full_offline:
             if not all(build_results.values()):
                 record(results, "build-warning-baseline", "notRun", detail="A required build failed.")

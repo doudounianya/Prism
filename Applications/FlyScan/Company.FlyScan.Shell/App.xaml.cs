@@ -28,8 +28,10 @@ public partial class App : PrismApplication
         var backend = CylinderBackendConfiguration.Load(CylinderConfigDirectory);
         var mapping = Path.Combine(CylinderConfigDirectory, "FlyScan.Cylinders.json");
         var openSession = backend.IsNative ? OpenCylinderSession ?? NativeOpener() : null;
+        var simulationConfig = Path.Combine(AppContext.BaseDirectory, "Config");
+        var station = FlyScanStationConfiguration.Load(simulationConfig);
         var machine = new SimulatedMachine(
-            Path.Combine(AppContext.BaseDirectory, "Config", "FlyScan.13Axes.json"),
+            station.ResolveMotionProfile(simulationConfig), station,
             Path.Combine(simulationDirectory, "cylinder-settings.json"),
             mapping, simulateCylinders: !backend.IsNative);
         registry.RegisterInstance(machine);

@@ -21,7 +21,7 @@ for area in ('Framework', 'Hardware', 'Applications', 'Company.Shell'):
             plc_shell_references=[
                 (path.parent / e.attrib['Include'].replace('\\','/')).resolve()
                 for group in xml.findall('ItemGroup')
-                if group.get('Condition') != "'$(CompanyProduct)' == 'FlyScan'"
+                if group.get('Condition') not in ("'$(CompanyProduct)' == 'FlyScan'", "'$(CompanyProduct)' == 'MotionBench'")
                 for e in group.findall('ProjectReference')
             ] if path.stem == 'Company.Shell' else [],
             packages=[e.attrib['Include'] for e in xml.iter('PackageReference')],
@@ -29,7 +29,7 @@ for area in ('Framework', 'Hardware', 'Applications', 'Company.Shell'):
             desktop=any('WindowsDesktop' in e.get('Include','') for e in xml.iter('FrameworkReference')))
 backend = {'Company.Core','Company.Logger','Company.Database','Company.Database.SqlSugar','Company.Platform.Services',
            'Company.Platform.Shared','Company.PlcHmi.Shared','Company.PlcHmi.Plc','Company.PlcHmi.Persistence',
-           'Company.Hmi.Contracts','Company.FlyScan.Runtime','Company.FlyScan.Device','Company.FlyScan.Inovance'}
+           'Company.Hmi.Contracts','Company.FlyScan.Runtime','Company.FlyScan.Device','Company.FlyScan.Inovance','Company.MotionBench.Runtime'}
 for p in projects.values():
     if p['path'].startswith('Hardware/'): backend.add(p['name'])
 
@@ -85,8 +85,8 @@ for path, p in projects.items():
         plc_dependencies = set()
     for dep in plc_dependencies:
         q = projects[dep]
-        if q['name'].startswith('Company.Hardware.ControlCard') or q['path'].startswith('Applications/FlyScan/'):
-            errors.append(f"PLC HMI 依赖飞拍或运动控制卡：{p['name']} -> {q['name']}")
+        if q['name'].startswith('Company.Hardware.ControlCard') or q['path'].startswith(('Applications/FlyScan/', 'Applications/MotionBench/')):
+            errors.append(f"PLC HMI 依赖其他运动应用或运动控制卡：{p['name']} -> {q['name']}")
     if p['name'] == 'Company.FlyScan.Device':
         for dep in closure(path) - {path}:
             q = projects[dep]

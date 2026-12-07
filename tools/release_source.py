@@ -8,7 +8,7 @@ RELEASE_DIRECTORIES = ("Company.Shell", "Applications", "Framework", "Hardware",
 VERIFICATION_DIRECTORIES = ("tests", "tools")
 SOURCE_FILES = ("PrismFramework.sln", "Directory.Build.props", "Directory.Build.targets", "NuGet.Config", "global.json")
 SOURCE_EXCLUSIONS = shutil.ignore_patterns(
-    "bin", "obj", ".git", ".vs", "__pycache__", "ConfigurationProfiles", "Database.local.json", "FlyScan.*.local.json",
+    "bin", "obj", ".git", ".vs", "__pycache__", "ConfigurationProfiles", "Database.local.json", "FlyScan.*.local.json", "MotionBench.*.local.json",
     "maintenance-locks.json", "launchSettings.json", "*.user", "*.sqlite", "*.sqlite-wal", "*.sqlite-shm",
 )
 

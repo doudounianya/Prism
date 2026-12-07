@@ -26,6 +26,7 @@ internal interface IInovanceApi
     uint IMC_CrdGetPos(ulong cardHandle, Int16 crdNo, double[] pCrdPos) => throw new NotSupportedException("离线调用未实现：IMC_CrdGetPos。");
     uint IMC_CrdGetSpace(ulong cardHandle, Int16 crdNo, ref Int32 pSpace) => throw new NotSupportedException("离线调用未实现：IMC_CrdGetSpace。");
     uint IMC_CrdGetStatus(ulong cardHandle, Int16 crdNo, ref Int16 pStatus) => throw new NotSupportedException("离线调用未实现：IMC_CrdGetStatus。");
+    uint IMC_CrdLineXY(ulong cardHandle, Int16 crdNo, double[] pEndPos, Int32 userID = 0) => throw new NotSupportedException("离线调用未实现：IMC_CrdLineXY。");
     uint IMC_CrdLineXYZ(ulong cardHandle, Int16 crdNo, double[] pEndPos, Int32 userID = 0) => throw new NotSupportedException("离线调用未实现：IMC_CrdLineXYZ。");
     uint IMC_CrdSetAdvParam(ulong cardHandle, Int16 crdNo, ref ImcApi.TCrdAdvParam pCrdAdvParam) => throw new NotSupportedException("离线调用未实现：IMC_CrdSetAdvParam。");
     uint IMC_CrdSetIncMode(ulong cardHandle, Int16 crdNo, Int16 mode) => throw new NotSupportedException("离线调用未实现：IMC_CrdSetIncMode。");

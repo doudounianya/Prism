@@ -26,6 +26,7 @@ internal sealed class InovanceNativeApi : IInovanceApi
     public uint IMC_CrdGetPos(ulong cardHandle, Int16 crdNo, double[] pCrdPos) => ImcApi.IMC_CrdGetPos(cardHandle, crdNo, pCrdPos);
     public uint IMC_CrdGetSpace(ulong cardHandle, Int16 crdNo, ref Int32 pSpace) => ImcApi.IMC_CrdGetSpace(cardHandle, crdNo, ref pSpace);
     public uint IMC_CrdGetStatus(ulong cardHandle, Int16 crdNo, ref Int16 pStatus) => ImcApi.IMC_CrdGetStatus(cardHandle, crdNo, ref pStatus);
+    public uint IMC_CrdLineXY(ulong cardHandle, Int16 crdNo, double[] pEndPos, Int32 userID = 0) => ImcApi.IMC_CrdLineXY(cardHandle, crdNo, pEndPos, userID);
     public uint IMC_CrdLineXYZ(ulong cardHandle, Int16 crdNo, double[] pEndPos, Int32 userID = 0) => ImcApi.IMC_CrdLineXYZ(cardHandle, crdNo, pEndPos, userID);
     public uint IMC_CrdSetAdvParam(ulong cardHandle, Int16 crdNo, ref ImcApi.TCrdAdvParam pCrdAdvParam) => ImcApi.IMC_CrdSetAdvParam(cardHandle, crdNo, ref pCrdAdvParam);
     public uint IMC_CrdSetIncMode(ulong cardHandle, Int16 crdNo, Int16 mode) => ImcApi.IMC_CrdSetIncMode(cardHandle, crdNo, mode);

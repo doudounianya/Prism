@@ -19,7 +19,8 @@ PLC_MODULES = {f"Company.PlcHmi.{name}.dll" for name in (
     "Composition", "Configuration", "Login", "Main", "Menu", "Startup",
 )}
 CYLINDER_CONFIG = "Config/FlyScan.Cylinders.json"
-SIMULATION_CONFIG = {"Config/FlyScan.13Axes.json", "Config/FlyScan.DemoRecipe.json", CYLINDER_CONFIG}
+STATION_CONFIG = "Config/FlyScan.Station.json"
+SIMULATION_CONFIG = {"Config/FlyScan.13Axes.json", "Config/FlyScan.DemoRecipe.json", CYLINDER_CONFIG, STATION_CONFIG}
 # Earlier PLC packages contained these four motion dependencies.
 # Explicit rollback baselines still need to replay their original binaries.
 LEGACY_PLC_MOTION = frozenset(name.casefold() for name in (
@@ -42,16 +43,18 @@ def check_inventory(app, files, read_file, *, allow_legacy_plc_motion=False, all
         required.update({"NLog.config", "Config/Database.example.json"})
         if modules != {f"Modules/{name}" for name in PLC_MODULES} or config != {"Config/Database.example.json"}:
             raise ValueError("PLC HMI must contain exactly the runtime Prism modules and the database example.")
-        foreign = ("Company.FlyScan.", "Company.Hardware.ControlCard", "IMC_API")
+        foreign = ("Company.FlyScan.", "Company.MotionBench.", "Company.Hardware.ControlCard", "IMC_API")
     else:
         required.add("Company.Hardware.ControlCard.None.dll")
-        legacy_config = allow_legacy_flyscan_config and config == SIMULATION_CONFIG - {CYLINDER_CONFIG}
+        legacy_config = allow_legacy_flyscan_config and config in (
+            SIMULATION_CONFIG - {STATION_CONFIG}, SIMULATION_CONFIG - {CYLINDER_CONFIG, STATION_CONFIG}
+        )
         if modules or (config != SIMULATION_CONFIG and not legacy_config):
             raise ValueError("FlyScan simulation must contain its example configuration and no dynamic PLC HMI modules.")
         profile = json.loads(read_file("Config/FlyScan.13Axes.json"))
         if profile["allowNativeHardware"] is not False or profile["enabled"] is not False:
             raise ValueError("The packaged example must keep native hardware and physical motion disabled by default.")
-        foreign = ("Company.PlcHmi.", "Company.Hardware.PLC", "Company.FlyScan.Inovance", "Company.Hardware.ControlCard.INOVANCE", "IMC_API")
+        foreign = ("Company.PlcHmi.", "Company.MotionBench.", "Company.Hardware.PLC", "Company.FlyScan.Inovance", "Company.Hardware.ControlCard.INOVANCE", "IMC_API")
     if required - files:
         raise ValueError(f"Missing {app} files: {', '.join(sorted(required - files))}")
     foreign_prefixes = tuple(prefix.casefold() for prefix in foreign)

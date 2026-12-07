@@ -34,8 +34,13 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IAxisPage
 
     public SimulatedMachine(string profilePath, string? cylinderSettingsPath = null,
         string? cylinderMappingPath = null, bool simulateCylinders = true)
+        : this(profilePath, FlyScanStationConfiguration.LoadDefault(), cylinderSettingsPath, cylinderMappingPath, simulateCylinders) { }
+
+    public SimulatedMachine(string profilePath, FlyScanStationConfiguration station, string? cylinderSettingsPath,
+        string? cylinderMappingPath, bool simulateCylinders)
     {
         var profile = MotionConfigurationFile.Load(profilePath);
+        (_scanCoordinate, _scanAxes) = station.Bind(profile);
         profile.Enabled = true;
         profile.AllowNativeHardware = false;
         Cylinders = !simulateCylinders ? [] : cylinderMappingPath is null

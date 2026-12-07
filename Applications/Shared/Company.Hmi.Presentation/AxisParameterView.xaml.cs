@@ -13,6 +13,15 @@ namespace Company.Hmi.Presentation;
 
 public partial class AxisParameterView : UserControl
 {
+    public static readonly DependencyProperty CylinderNavigationVisibilityProperty = DependencyProperty.Register(
+        nameof(CylinderNavigationVisibility), typeof(Visibility), typeof(AxisParameterView), new PropertyMetadata(Visibility.Visible));
+
+    public Visibility CylinderNavigationVisibility
+    {
+        get => (Visibility)GetValue(CylinderNavigationVisibilityProperty);
+        set => SetValue(CylinderNavigationVisibilityProperty, value);
+    }
+
     public event Action<string>? ParameterPageRequested;
 
     private void ParameterPageClicked(object sender, RoutedEventArgs e)

@@ -1,0 +1,5 @@
+{
+  "motionProfile": "FlyScan.13Axes.json",
+  "scanCoordinate": "Front.Scan",
+  "rotationSynchronization": "Front.RotationPair"
+}

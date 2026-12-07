@@ -1,4 +1,4 @@
-﻿using Inovance.InoMotionCotrollerShop.InoServiceContract.EtherCATConfigApi;
+using Inovance.InoMotionCotrollerShop.InoServiceContract.EtherCATConfigApi;
 
 namespace Company.Hardware.ControlCard.INOVANCE;
 
@@ -83,10 +83,10 @@ public sealed partial class INOVANCEControlCard
         ValidateCoordinateSpeed(config.LinearDeceleration, "轨迹减速度");
         ValidateCoordinateSpeed(config.ArcVelocity, "圆弧速度");
         ValidateCoordinateSpeed(config.ArcAcceleration, "圆弧加速度");
-        AxisId[] axes = [config.XAxis, config.YAxis, config.ZAxis];
+        var axes = config.Axes;
         short[] mapping = axes.Select(axis => HardwareAxis(AxisConfig(axis))).ToArray();
-        if (mapping.Distinct().Count() != 3 || mapping.Any(x => x is < 0 or > 31))
-            throw new ArgumentException("IMC插补映射必须为三个互异的有效物理轴号。");
+        // C02：坐标映射固定传三个槽，二维组的第三槽为 -1。
+        if (axes.Length == 2) mapping = [mapping[0], mapping[1], -1];
 
         if (!coordinateSessions.TryGetValue(coordinate, out var session) || !session.Owned)
         {
@@ -204,7 +204,7 @@ public sealed partial class INOVANCEControlCard
         session.NoOp = session.Segments.All(x => x.Kind == TrajectorySegmentKind.Line &&
             Math.Abs(x.X - session.InitialPosition[0]) <= config.ArrivalTolerance &&
             Math.Abs(x.Y - session.InitialPosition[1]) <= config.ArrivalTolerance &&
-            Math.Abs(x.Z - session.InitialPosition[2]) <= config.ArrivalTolerance);
+            (session.Axes.Length == 2 || Math.Abs(x.Z - session.InitialPosition[2]) <= config.ArrivalTolerance));
         // 上一代泵可能已发布完成但尚未执行finally；新代必须独立调度，旧代不得覆盖新代标记。
         session.Generation++; session.PumpRunning = false; session.Next = 0; session.HasJob = true;
         session.Started = false; session.FlushComplete = false; session.ObservedProgress = false; session.CompletionStopRequested = false;
@@ -291,7 +291,7 @@ public sealed partial class INOVANCEControlCard
             {
                 double[] paused = new double[3];
                 Success(api.IMC_CrdGetPausePos(Handle(), CoordinateNumber(session.Type), paused), "读取插补暂停位置");
-                foreach (double value in paused) Finite(value, "暂停位置");
+                for (int i = 0; i < session.Axes.Length; i++) Finite(paused[i], "暂停位置");
                 session.PausePosition = paused; session.PausePositionKnown = true; session.Enabled = false;
             }
             PublishCoordinate(session);
@@ -376,6 +376,7 @@ public sealed partial class INOVANCEControlCard
         double[] center = [segment.CenterU, segment.CenterV];
         return segment.Kind switch
         {
+            TrajectorySegmentKind.Line when session.Axes.Length == 2 => api.IMC_CrdLineXY(Handle(), number, [segment.X, segment.Y], segment.UserId),
             TrajectorySegmentKind.Line => api.IMC_CrdLineXYZ(Handle(), number, [segment.X, segment.Y, segment.Z], segment.UserId),
             TrajectorySegmentKind.ArcXY => api.IMC_CrdArcCenterXYPlane(Handle(), number, center, [segment.X, segment.Y], direction, 0, 0, segment.UserId),
             TrajectorySegmentKind.ArcYZ => api.IMC_CrdArcCenterYZPlane(Handle(), number, center, [segment.Y, segment.Z], direction, 0, 0, segment.UserId),
@@ -406,8 +407,8 @@ public sealed partial class INOVANCEControlCard
     }
     private double[] ReadCoordinateAxes(CoordinateSession session)
     {
-        var result = new double[3];
-        for (int index = 0; index < 3; index++)
+        var result = new double[session.Axes.Length];
+        for (int index = 0; index < result.Length; index++)
         {
             ValidateCurrentBinding(Handle(), session.Axes[index]);
             double[] position = new double[1];
@@ -421,8 +422,9 @@ public sealed partial class INOVANCEControlCard
     {
         // 任务是异步压入的，启动前检查不能替代后续每轮反馈。Busy可属于本任务，不因此拒绝。
         session.AnyAxisBusy = false;
-        foreach (short axis in session.Mapping)
+        for (int i = 0; i < session.Axes.Length; i++)
         {
+            short axis = session.Mapping[i];
             int[] sample = new int[1];
             Success(api.IMC_GetAxSts(Handle(), axis, sample), "读取插补轴运行保护状态");
             uint status = unchecked((uint)sample[0]);
@@ -436,8 +438,9 @@ public sealed partial class INOVANCEControlCard
     private bool AnyCoordinateAxisBusy(CoordinateSession session)
     {
         bool busy = false;
-        foreach (short axis in session.Mapping)
+        for (int i = 0; i < session.Axes.Length; i++)
         {
+            short axis = session.Mapping[i];
             int[] sample = new int[1];
             Success(api.IMC_GetAxSts(Handle(), axis, sample), "确认插补关联轴已停稳");
             busy |= (unchecked((uint)sample[0]) & ImcApi.AX_BUSY_BIT) != 0;

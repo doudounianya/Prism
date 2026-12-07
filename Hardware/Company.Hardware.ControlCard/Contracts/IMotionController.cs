@@ -63,9 +63,9 @@ public interface IMotionController
 
     #region 坐标系与轨迹
 
-    /// <summary>提交一组 XYZ 绝对位置点，使用与轨迹任务相同的校验和轴占用逻辑。</summary>
+    /// <summary>提交一组绝对位置点，使用轨迹任务的校验与轴占用。两轴组只使用 X、Y，Z 必须为零。</summary>
     bool MoveLinearPath(CoordinateId coordinateId, List<Position3D> points, out string message);
-    /// <summary>提交不可变的直线／平面圆弧段；是否支持由具体驱动报告。</summary>
+    /// <summary>提交不可变的直线／平面圆弧段。两轴组支持二维直线；圆弧使用三轴组并由驱动报告支持情况。</summary>
     bool StartTrajectory(CoordinateId coordinateId, IReadOnlyList<TrajectorySegment> segments, out string message);
     bool PauseCoordinate(CoordinateId coordinateId, out string message);
     bool ResumeCoordinate(CoordinateId coordinateId, out string message);

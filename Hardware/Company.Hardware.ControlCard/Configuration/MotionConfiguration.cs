@@ -28,7 +28,7 @@ public class MotionConfiguration
 
 
     /// <summary>
-    /// XYZ 3轴插补参数
+    /// 坐标组插补参数
     /// </summary>
     public CoordinateConfiguration[] Coordinates { get; set; }
 
@@ -180,7 +180,7 @@ public class AxisConfiguration
 
 #endregion
 
-#region 三轴坐标系配置
+#region 坐标系配置
 
 public class CoordinateConfiguration
 {
@@ -194,7 +194,7 @@ public class CoordinateConfiguration
     /// <summary>三个轨迹分量按此顺序绑定逻辑轴，可将第三分量绑定旋转轴 R1。</summary>
     public AxisId[] Axes { get; set; } = [AxisId.X, AxisId.Y, AxisId.Z];
 
-    /// <summary>坐标参数独立快照；三个逻辑轴必须唯一且属于当前配置。</summary>
+    /// <summary>坐标参数独立快照；参与的逻辑轴必须唯一且属于当前配置。</summary>
     public CoordinateConfiguration Snapshot()
     {
         var copy = (CoordinateConfiguration)MemberwiseClone(); copy.Axes = Axes?.ToArray()!; return copy;
@@ -206,17 +206,27 @@ public class CoordinateConfiguration
     // 原代码的分量访问兼容；JSON只保存有序轴数组，避免两份映射互相覆盖。
     [System.Text.Json.Serialization.JsonIgnore] public AxisId XAxis { get => Axes[0]; set => Axes[0]=value; }
     [System.Text.Json.Serialization.JsonIgnore] public AxisId YAxis { get => Axes[1]; set => Axes[1]=value; }
-    [System.Text.Json.Serialization.JsonIgnore] public AxisId ZAxis { get => Axes[2]; set => Axes[2]=value; }
+    /// <summary>三轴组的第三轴。两轴组读取时返回未配置的轴标识。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AxisId ZAxis
+    {
+        get => Axes.Length > 2 ? Axes[2] : default;
+        set
+        {
+            if (Axes.Length < 3) throw new InvalidOperationException("两轴组没有第三轴，请先调整轴组配置。");
+            Axes[2] = value;
+        }
+    }
 
 
     /// <summary>
-    /// XYZ直线插补速度
+    /// 直线插补速度
     /// </summary>
     public double LinearVelocity { get; set; } = 100;
 
 
     /// <summary>
-    /// XYZ直线插补加速度
+    /// 直线插补加速度
     /// </summary>
     public double LinearAcceleration { get; set; } = 1000;
     /// <summary>轨迹减速度，和加速度独立配置，单位为轴单位/s²。</summary>

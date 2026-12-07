@@ -66,6 +66,22 @@ File.Copy(profile, Path.Combine(replayDirectory, "axes.json"), overwrite: true);
 var outputs = new Dictionary<string, object>();
 int checks = 0;
 
+var mappedProfile = Path.Combine(evidence, "renamed-axes.json");
+File.WriteAllText(mappedProfile, File.ReadAllText(profile)
+    .Replace("Front.", "StationA.", StringComparison.Ordinal));
+var station = new FlyScanStationConfiguration("renamed-axes.json", "StationA.Scan", "StationA.RotationPair");
+using (var mapped = new SimulatedMachine(station.ResolveMotionProfile(evidence), station, null, null, true))
+using (var mappedFlow = new FlyScanWorkflow(mapped))
+{
+    mapped.SelectRole(UserRole.EquipmentEngineer);
+    mapped.SetFeedback(0, 30);
+    Check(mapped.CaptureTeachingPoint() == new ScanPoint(0, 0, 0), "teaching uses the configured logical coordinate");
+    mapped.SetFeedback(20, 0);
+    mappedFlow.Start(recipe, new());
+    Drive(mappedFlow, () => mappedFlow.Phase == ScanPhase.Completed);
+    Check(mappedFlow.Counts == new ScanCounts(1, recipe.Groups.Count, recipe.Groups.Sum(group => group.Triggers.Count)), "full scan works with renamed coordinate and synchronization IDs");
+}
+
 foreach (var wrong in new[] { new ScanPoint(1.25, 1.0 / 3, 2.0 / 3),
     new ScanPoint(1, 0.5, 2.0 / 3), new ScanPoint(1, 1.0 / 3, 1) })
 {

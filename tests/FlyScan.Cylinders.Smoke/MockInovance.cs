@@ -14,7 +14,68 @@ internal sealed class MockInovance : IInovanceApi
     public double[] Velocity { get; } = new double[2];
     public int[] JogStarts { get; } = new int[2];
     public int[] Stops { get; } = new int[2];
+    public short[] LastStopModes { get; } = new short[2];
     public bool Operational { get; set; } = true;
+    public bool RefuseCoordinateDeletion { get; set; }
+    private short[]? _coordinateAxes;
+    private short _ahead;
+    private short _incMode;
+    private double _stopDeceleration, _ratio, _trajectoryVelocity, _trajectoryAcceleration, _trajectoryDeceleration;
+    private double[]? _endpoint;
+    private readonly double[] _positions = new double[2];
+    private ImcApi.TCrdAdvParam _advanced;
+    public List<(short[] Axes, double[] Endpoint, int UserId)> XyLines { get; } = [];
+
+    public uint IMC_CrdGetMtSysParam(ulong handle, short coordinate, short[] axes, ref short ahead, ref double stopDeceleration)
+    {
+        if (_coordinateAxes is null) return ImcApi.ERR_CRD_NOT_EXIST;
+        _coordinateAxes.CopyTo(axes, 0);
+        ahead = _ahead;
+        stopDeceleration = _stopDeceleration;
+        return 0;
+    }
+    public uint IMC_CrdSetMtSys(ulong handle, short coordinate, short[] axes, short ahead, double deceleration)
+    { _coordinateAxes = axes.ToArray(); _ahead = ahead; _stopDeceleration = deceleration; return 0; }
+    public uint IMC_CrdSetIncMode(ulong handle, short coordinate, short mode) { _incMode = mode; return 0; }
+    public uint IMC_CrdGetIncMode(ulong handle, short coordinate, ref short mode) { mode = _incMode; return 0; }
+    public uint IMC_CrdSetAdvParam(ulong handle, short coordinate, ref ImcApi.TCrdAdvParam value) { _advanced = value; return 0; }
+    public uint IMC_CrdGetAdvParam(ulong handle, short coordinate, ref ImcApi.TCrdAdvParam value) { value = _advanced; return 0; }
+    public uint IMC_CrdSetRatio(ulong handle, short coordinate, double ratio) { _ratio = ratio; return 0; }
+    public uint IMC_CrdGetRatio(ulong handle, short coordinate, ref double ratio) { ratio = _ratio; return 0; }
+    public uint IMC_CrdSetZeroFlag(ulong handle, short coordinate, short flag) => 0;
+    public uint IMC_CrdSetTrajVel(ulong handle, short coordinate, double velocity) { _trajectoryVelocity = velocity; return 0; }
+    public uint IMC_CrdGetTrajVel(ulong handle, short coordinate, ref double velocity) { velocity = _trajectoryVelocity; return 0; }
+    public uint IMC_CrdSetTrajAccAndDec(ulong handle, short coordinate, double acceleration, double deceleration)
+    { _trajectoryAcceleration = acceleration; _trajectoryDeceleration = deceleration; return 0; }
+    public uint IMC_CrdGetTrajAccAndDec(ulong handle, short coordinate, ref double acceleration, ref double deceleration)
+    { acceleration = _trajectoryAcceleration; deceleration = _trajectoryDeceleration; return 0; }
+    public uint IMC_CrdGetStatus(ulong handle, short coordinate, ref short status) { status = 0; return 0; }
+    public uint IMC_CrdGetSpace(ulong handle, short coordinate, ref int space) { space = 100; return 0; }
+    public uint IMC_CrdEndData(ulong handle, short coordinate, ref short finished) { finished = 1; return 0; }
+    public uint IMC_CrdGetArrivalSts(ulong handle, short coordinate, ref short status) { status = 1; return 0; }
+    public uint IMC_CrdLineXY(ulong handle, short coordinate, double[] endpoint, int userId)
+    {
+        _endpoint = endpoint.ToArray();
+        XyLines.Add((_coordinateAxes!.ToArray(), _endpoint, userId));
+        return 0;
+    }
+    public uint IMC_CrdStart(ulong handle, short coordinate)
+    {
+        for (int dimension = 0; dimension < _endpoint!.Length; dimension++)
+            _positions[_coordinateAxes![dimension]] = _endpoint[dimension];
+        return 0;
+    }
+    public uint IMC_CrdStop(ulong handle, short coordinate, short stopType) => 0;
+    public uint IMC_CrdClrData(ulong handle, short coordinate) { _endpoint = null; return 0; }
+    public uint IMC_CrdClrError(ulong handle, short coordinate) => 0;
+    public uint IMC_CrdDeleteMtSys(ulong handle, short coordinate)
+    {
+        if (RefuseCoordinateDeletion) return uint.MaxValue;
+        _coordinateAxes = null;
+        return 0;
+    }
+
+    public bool DelayStopFeedback { get; set; }
     public int Opens { get; private set; }
     public int Closes { get; private set; }
 
@@ -40,8 +101,8 @@ internal sealed class MockInovance : IInovanceApi
 
     public uint IMC_GetAxEquiv(ulong handle, short axis, double[] result, short count) { result[0] = new AxisConfiguration().PulsesPerUnit; return 0; }
     public uint IMC_GetAxSts(ulong handle, short axis, int[] result, short count) { result[0] = Volatile.Read(ref AxisStatus[axis]); return 0; }
-    public uint IMC_GetAxPrfPos(ulong handle, short axis, double[] result, short count) => 0;
-    public uint IMC_GetAxEncPos(ulong handle, short axis, double[] result, short count) => 0;
+    public uint IMC_GetAxPrfPos(ulong handle, short axis, double[] result, short count) => IMC_GetAxEncPos(handle, axis, result, count);
+    public uint IMC_GetAxEncPos(ulong handle, short axis, double[] result, short count) { result[0] = _positions[axis]; return 0; }
     public uint IMC_GetAxPrfVel(ulong handle, short axis, double[] result, short count) { result[0] = Volatile.Read(ref Velocity[axis]); return 0; }
     public uint IMC_GetAxEncVel(ulong handle, short axis, double[] result, short count) => IMC_GetAxPrfVel(handle, axis, result, count);
     public uint IMC_GetAxPrfAcc(ulong handle, short axis, double[] result, short count) => 0;
@@ -88,9 +149,13 @@ internal sealed class MockInovance : IInovanceApi
 
     public uint IMC_AxMoveStop(ulong handle, short axis, short stopType)
     {
+        Volatile.Write(ref LastStopModes[axis], stopType);
         Interlocked.Increment(ref Stops[axis]);
-        Volatile.Write(ref Velocity[axis], 0);
-        Interlocked.And(ref AxisStatus[axis], ~unchecked((int)ImcApi.AX_BUSY_BIT));
+        if (!DelayStopFeedback)
+        {
+            Volatile.Write(ref Velocity[axis], 0);
+            Interlocked.And(ref AxisStatus[axis], ~unchecked((int)ImcApi.AX_BUSY_BIT));
+        }
         return 0;
     }
     public uint IMC_GetEcatPackDi(ulong handle, short start, short[] result, short count)

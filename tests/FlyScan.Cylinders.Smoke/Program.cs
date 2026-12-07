@@ -95,6 +95,43 @@ Check(!session.TryStart(1, CylinderDirection.Extend, true), "a session awaiting 
 Check(session.TryClose() && sdk.Closes == 1 && sdk.Outputs[2] == 0 && sdk.Outputs[3] == (1 << 15),
     "recovered shutdown confirms both cylinder outputs are OFF, preserves unrelated IO, and closes once");
 
+var xyProfile = profile.Snapshot();
+xyProfile.Axes = [
+    new() { Axis = AxisId.X, HardwareAxis = 1, Bus = MotionBusKind.EtherCAT },
+    new() { Axis = AxisId.Y, HardwareAxis = 0, Bus = MotionBusKind.EtherCAT }
+];
+var xy = new CoordinateId("Verification.XY");
+xyProfile.Coordinates = [new() { CoordinateId = xy, Axes = [AxisId.X, AxisId.Y] }];
+var xySdk = new MockInovance { AxisCount = 2 };
+var xyCard = new INOVANCEControlCard(xySdk);
+try
+{
+    Check(xyCard.Initialize(xyProfile) && xyCard.SetAxisEnabled(null, true, out _), "mocked XY card initializes and enables two axes");
+    var line = new TrajectorySegment(TrajectorySegmentKind.Line, 7, 2, 0, UserId: 31);
+    Check(!xyCard.StartTrajectory(xy, [line], out _) && xySdk.XyLines.Count == 0,
+        "unconfirmed Inovance interpolation never calls the SDK queue");
+    Check(xyCard.TryClose() && xySdk.Closes == 1, "unconfirmed XY session closes without taking a coordinate");
+    xyCard.Options.InterpolationProtocolConfirmed = true;
+    Check(xyCard.Initialize(xyProfile) && xyCard.SetAxisEnabled(null, true, out _),
+        "reopen with confirmed interpolation options");
+    Check(xyCard.StartTrajectory(xy, [line], out var problem), "mocked XY submits line: " + problem);
+    Check(xyCard.WaitForTrajectory(xy, TimeSpan.FromSeconds(3), CancellationToken.None, out problem),
+        "mocked XY arrival and release: " + problem);
+    var issued = xySdk.XyLines.Single();
+    Check(issued.Axes.SequenceEqual(new short[] { 1, 0, -1 }) && issued.Endpoint.SequenceEqual(new[] { 7.0, 2.0 }) &&
+          issued.UserId == 31, "XY SDK binding follows logical order and uses -1 only in the unused mapping slot");
+    Check(xyCard.RefreshAxisState(null) && xyCard.AxisStates.Single(axis => axis.Axis == AxisId.X).ActualPosition == 7 &&
+          xyCard.AxisStates.Single(axis => axis.Axis == AxisId.Y).ActualPosition == 2, "XY arrival checks real mapped positions");
+    xySdk.RefuseCoordinateDeletion = true;
+    Check(!xyCard.TryClose() && !xyCard.IsInitialized && xySdk.Closes == 1,
+        "failed native cleanup invalidates motion feedback but retains the card for retry");
+}
+finally
+{
+    xySdk.RefuseCoordinateDeletion = false;
+    Check(xyCard.TryClose() && xySdk.Closes == 2, "retry confirms coordinate cleanup and releases the card");
+}
+
 Console.WriteLine($"FlyScan Inovance cylinder smoke: {assertions} assertions passed.");
 
 FlyScanCylinderSession Open(MockInovance fake, MotionConfiguration configuration) =>

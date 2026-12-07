@@ -3,7 +3,7 @@
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Company.Core' Or '$(MSBuildProjectName)' == 'Company.Logger' Or '$(MSBuildProjectName)' == 'Company.Database' Or '$(MSBuildProjectName)' == 'Company.Database.SqlSugar' Or '$(MSBuildProjectName)' == 'Company.Platform.Shared' Or '$(MSBuildProjectName)' == 'Company.PlcHmi.Shared' Or '$(MSBuildProjectName)' == 'Company.PlcHmi.Plc' Or '$(MSBuildProjectName)' == 'Company.PlcHmi.Persistence' Or $(MSBuildProjectName.StartsWith('Company.Hardware.'))">
     <HeadlessLibrary>true</HeadlessLibrary>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Company.Platform.Services' Or '$(MSBuildProjectName)' == 'Company.Hmi.Contracts' Or '$(MSBuildProjectName)' == 'Company.FlyScan.Runtime' Or '$(MSBuildProjectName)' == 'Company.FlyScan.Device' Or '$(MSBuildProjectName)' == 'Company.FlyScan.Inovance'">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Company.Platform.Services' Or '$(MSBuildProjectName)' == 'Company.Hmi.Contracts' Or '$(MSBuildProjectName)' == 'Company.FlyScan.Runtime' Or '$(MSBuildProjectName)' == 'Company.FlyScan.Device' Or '$(MSBuildProjectName)' == 'Company.FlyScan.Inovance' Or '$(MSBuildProjectName)' == 'Company.MotionBench.Runtime'">
     <HeadlessLibrary>true</HeadlessLibrary>
   </PropertyGroup>
 </Project>

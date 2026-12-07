@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Company.MotionBench.Runtime;
 using Company.Hardware.ControlCard;
 using Company.Hardware.ControlCard.None;
 
@@ -79,6 +80,7 @@ Check(card.Initialize(negative)&&card.SetAxisEnabled(null,true,out _),"reverse r
 Check(card.MoveRelative(master,10,out _),"reverse ratio master move");clock.Advance(2);card.RefreshAxisState(null);
 Check(Math.Abs(card.AxisStates.Single(a=>a.Axis==slave).ActualPosition+20)<1e-9,"reverse ratio displacement");card.Close();
 VerifyTwoAxis(Check);
+await VerifyMotionBench(Check);
 var result=new{passed=checks.Count,checks,realHardwareConnected=false};
 if(args.Length>1)File.WriteAllText(args[1],JsonSerializer.Serialize(result,new JsonSerializerOptions{WriteIndented=true}));
 Console.WriteLine($"Configurable motion checks: {checks.Count}/{checks.Count}; no real hardware connected.");
@@ -146,6 +148,63 @@ static void VerifyTwoAxis(Action<bool, string> check)
 
     check(!controller.IsInitialized && controller.AxisStates.All(axis => !axis.Valid),
         "closing the two-axis session invalidates feedback");
+}
+
+static async Task VerifyMotionBench(Action<bool, string> check)
+{
+    var profile = MotionConfigurationFile.Load(Path.Combine(AppContext.BaseDirectory, "MotionBench.TwoAxis.json"));
+    check(!profile.Enabled && !profile.AllowNativeHardware, "bench example has no permission to open a card");
+    check(!profile.Coordinates[0].ZAxis.IsValid, "XY group has no third logical axis");
+    profile.Enabled = true;
+    var clock = new ManualClock();
+    var simulation = NoneControlCard.CreateForSimulation(clock);
+    var session = new MotionBenchSession(simulation, profile, supportsHoming: true, supportsInterpolation: true);
+    var x = profile.Coordinates[0].Axes[0];
+    var y = profile.Coordinates[0].Axes[1];
+
+    check((await session.ConnectAsync()).Accepted && (await session.ReadAsync()).Axes.Count == 2, "bench connects with exactly two axes");
+    check(!(await session.StartLineAsync(8, 4)).Accepted, "bench rejects XY before axes are ready");
+    foreach (var axis in new[] { x, y })
+    {
+        check((await session.AxisCommandAsync(axis, "Enable")).Accepted &&
+              (await session.AxisCommandAsync(axis, "Home")).Accepted, $"bench enables and homes {axis}");
+    }
+    clock.Advance(1);
+    check((await session.ReadAsync()).Axes.All(axis => axis is { Valid: true, Homed: true, Busy: false }),
+        "bench confirms both axes homed");
+    using (var held = new CancellationTokenSource())
+    {
+        check((await session.AxisCommandAsync(y, "Negative", held: held.Token)).Accepted, "bench jogs Y independently");
+        clock.Advance(.2);
+        var axes = (await session.ReadAsync()).Axes;
+        check(axes.Single(axis => axis.Axis == x).ActualPosition == 0 && axes.Single(axis => axis.Axis == y).ActualPosition < 0,
+            "Y jog leaves X in place");
+        held.Cancel();
+        check((await session.ReleaseJogAsync()).Accepted, "releasing jog stops the captured axis");
+    }
+    check((await session.AxisCommandAsync(y, "Absolute", target: 0)).Accepted, "bench positions Y independently");
+    clock.Advance(1);
+    check(!(await session.StartLineAsync(21, 4)).Accepted, "bench checks XY endpoint limits");
+    var group = session.Group.CoordinateId;
+    check(!simulation.MoveLinearPath(group, [new() { X = 8, Y = 4, Z = 1 }], out _),
+        "a two-axis line rejects a nonzero third component");
+    check((await session.StartLineAsync(8, 4)).Accepted, "bench starts an XY line");
+    clock.Advance(.25);
+    var feedback = await session.ReadAsync();
+    double currentX = feedback.Axes.Single(axis => axis.Axis == x).ActualPosition;
+    double currentY = feedback.Axes.Single(axis => axis.Axis == y).ActualPosition;
+    check(currentX > 0 && Math.Abs(currentY * 2 - currentX) < 1e-9 && feedback.Coordinate is { Busy: true },
+        "both actual positions advance along the same XY segment");
+    check(!(await session.AxisCommandAsync(x, "Relative", target: 1)).Accepted, "XY motion reserves its group members");
+    check((await session.CancelAsync()).Accepted && (await session.ReadAsync()).Coordinate is { Cleared: true, Busy: false },
+        "bench confirms canceled XY motion");
+    check((await session.StartLineAsync(8, 4)).Accepted, "bench can run again after cancellation");
+    clock.Advance(4);
+    feedback = await session.ReadAsync();
+    check(feedback.Coordinate is { Valid: true, Arrived: true, Busy: false } &&
+          feedback.Axes.Single(axis => axis.Axis == x).ActualPosition == 8 &&
+          feedback.Axes.Single(axis => axis.Axis == y).ActualPosition == 4, "XY run confirms both endpoints");
+    check((await session.DisconnectAsync()).Accepted && !(await session.ReadAsync()).Connected, "bench shuts down after verified stop");
 }
 
 sealed class ManualClock:TimeProvider

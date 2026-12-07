@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Shared/Company.Hmi.Contracts/Company.Hmi.Contracts.csproj" />
+    <ProjectReference Include="../../../Hardware/Company.Hardware.ControlCard/Company.Hardware.ControlCard.csproj" />
+  </ItemGroup>
+</Project>

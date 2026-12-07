@@ -31,11 +31,13 @@ def make_package(folder, app, *, shared=b"shared-ui", extra=None, omit=None, tam
     else:
         files.update({"Config/FlyScan.13Axes.json": b'{"enabled": false, "allowNativeHardware": false}',
                       "Config/FlyScan.Cylinders.json": b'{"cylinders":[]}', "Config/FlyScan.DemoRecipe.json": b"{}",
+                      "Config/FlyScan.Station.json": b"{}",
                       "Company.Hardware.ControlCard.None.dll": b"simulation"})
     if extra:
         files.update(extra)
     if omit:
-        del files[omit]
+        for name in (omit if isinstance(omit, set) else [omit]):
+            del files[name]
     manifest = {"application": app, "artifact": artifact, "configuration": "Release", "requires": RUNTIME,
                 "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}}
     if source_inputs is not None:
@@ -63,8 +65,14 @@ class ReleaseVerificationTests(unittest.TestCase):
         verify_packages(self.root, results)
         self.assertEqual([result["status"] for result in results], ["passed", "passed", "passed"])
 
+    def test_only_an_explicit_flyscan_baseline_can_omit_station_configuration(self):
+        archive = make_package(self.root, "FlyScan", omit="Config/FlyScan.Station.json")
+        with self.assertRaises(ValueError):
+            verify_package(archive, "FlyScan")
+        self.assertEqual(verify_package(archive, "FlyScan", allow_legacy_flyscan_config=True)["file"], archive.name)
+
     def test_only_an_explicit_flyscan_baseline_can_omit_cylinder_configuration(self):
-        archive = make_package(self.root, "FlyScan", omit="Config/FlyScan.Cylinders.json")
+        archive = make_package(self.root, "FlyScan", omit={"Config/FlyScan.Cylinders.json", "Config/FlyScan.Station.json"})
         with self.assertRaises(ValueError):
             verify_package(archive, "FlyScan")
         self.assertEqual(verify_package(archive, "FlyScan", allow_legacy_flyscan_config=True)["file"], archive.name)

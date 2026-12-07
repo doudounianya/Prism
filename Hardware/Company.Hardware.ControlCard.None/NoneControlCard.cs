@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -61,7 +61,7 @@ public sealed partial class NoneControlCard : MotionControllerBase
         _axes.Clear(); _coordinates.Clear(); _masterPositions.Clear();
         foreach (var axis in AxisIds) _axes[axis] = new AxisSimulation();
         foreach (var config in Configuration.Coordinates)
-            _coordinates[config.CoordinateId] = new CoordinateSimulation { Type = config.CoordinateId, Axes = [config.XAxis, config.YAxis, config.ZAxis] };
+            _coordinates[config.CoordinateId] = new CoordinateSimulation { Type = config.CoordinateId, Axes = config.Axes };
         foreach (var relation in Synchronizations) _masterPositions[relation.Id] = _axes[relation.MasterAxis].Position;
         _lastTick = CurrentTime;
         _open = true;
@@ -151,9 +151,12 @@ public sealed partial class NoneControlCard : MotionControllerBase
             }
             if (_trace is { } trace && coordinate.Type == _traceCoordinate && distance * ratio > 0)
             {
-                var start = new SimulationPosition(targets[0] - deltas[0], targets[1] - deltas[1], targets[2] - deltas[2]);
+                bool hasThirdAxis = coordinate.Axes.Length == 3;
+                var start = new SimulationPosition(targets[0] - deltas[0], targets[1] - deltas[1],
+                    hasThirdAxis ? targets[2] - deltas[2] : 0);
                 var end = new SimulationPosition(
-                    _axes[coordinate.Axes[0]].Position, _axes[coordinate.Axes[1]].Position, _axes[coordinate.Axes[2]].Position);
+                    _axes[coordinate.Axes[0]].Position, _axes[coordinate.Axes[1]].Position,
+                    hasThirdAxis ? _axes[coordinate.Axes[2]].Position : 0);
                 trace.Add(new SimulationPathSlice(coordinate.Point + 1, start, end,
                     now.AddSeconds(-seconds), TimeSpan.FromSeconds(Math.Min(seconds, needed))));
             }
@@ -348,14 +351,15 @@ public sealed partial class NoneControlCard : MotionControllerBase
         Publish(CurrentTime); return true;
     }
 
+    protected override bool DoPrepareCoordinate(CoordinateId type, CoordinateConfiguration config) => true;
+
     protected override bool SubmitLinearPathCore(CoordinateId type, List<Position3D> points, CoordinateConfiguration config)
     {
         Advance();
         if (!_open || !_coordinates.TryGetValue(type, out var coordinate) || coordinate.Active || points.Count == 0) return false;
-        AxisId[] axes = [config.XAxis, config.YAxis, config.ZAxis];
-        if (axes.Distinct().Count() != 3 || axes.Any(x => !Exists(x) || _axes[x].Motion != Motion.Idle || !_axes[x].Enabled || _axes[x].Alarm || _axes[x].EmergencyStop)) return false;
+        var axes = coordinate.Axes;
+        if (axes.Any(x => _axes[x].Motion != Motion.Idle || !_axes[x].Enabled || _axes[x].Alarm || _axes[x].EmergencyStop)) return false;
         if (_coordinates.Values.Any(x => x.Active && x.Axes.Intersect(axes).Any())) return false;
-        coordinate.Axes = axes;
         coordinate.Points.Clear(); coordinate.Points.AddRange(points.Select(x => new Position3D { X = x.X, Y = x.Y, Z = x.Z }));
         coordinate.Point = 0; coordinate.Speed = config.LinearVelocity; coordinate.Active = true; coordinate.Paused = false; coordinate.Cleared = false;
         foreach (var axis in axes)

@@ -11,4 +11,7 @@
     <ProjectReference Include="../Company.FlyScan.Device/Company.FlyScan.Device.csproj" />
     <ProjectReference Include="../../../Hardware/Company.Hardware.ControlCard.None/Company.Hardware.ControlCard.None.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../Config/FlyScan.Station.json" LogicalName="FlyScan.Station.json" />
+  </ItemGroup>
 </Project>

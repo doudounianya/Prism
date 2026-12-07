@@ -31,7 +31,8 @@ public static class MotionConfigurationValidator
         }
         foreach (var group in groups)
         {
-            Require(group.Axes is { Length: 3 } && group.Axes.All(configured.Contains) && group.Axes.Distinct().Count() == 3,"当前插补组必须引用三个不同的已配置轴；数组顺序对应轨迹三个分量。");
+            Require(group.Axes is { Length: 2 or 3 } && group.Axes.All(configured.Contains) && group.Axes.Distinct().Count() == group.Axes.Length,
+                "插补组必须引用两个或三个不同的已配置轴；数组顺序对应轨迹分量。");
             Positive(group.LinearVelocity,"插补速度"); Positive(group.LinearAcceleration,"插补加速度"); Positive(group.LinearDeceleration,"插补减速度");
             Positive(group.ArcVelocity,"圆弧速度"); Positive(group.ArcAcceleration,"圆弧加速度"); Positive(group.TransitionTolerance,"过渡精度"); Positive(group.ArrivalTolerance,"到位容差");
             Require(group.LookAheadSegments is >= 0 and <= 10000,"前瞻段数超出范围。");

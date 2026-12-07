@@ -6,23 +6,23 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <EnableDefaultItems>false</EnableDefaultItems>
-    <Configurations>Debug;Release;FlyScanDebug;FlyScanRelease</Configurations>
+    <Configurations>Debug;Release;FlyScanDebug;FlyScanRelease;MotionBenchDebug;MotionBenchRelease</Configurations>
     <AssemblyName>Company.$(CompanyProduct).Shell</AssemblyName>
     <StartupObject>Company.Shell.Program</StartupObject>
     <ProductSourceRoot>$(MSBuildProjectDirectory)/../Applications/$(CompanyProduct)/$(AssemblyName)</ProductSourceRoot>
     <ProductBuildConfiguration>$(Configuration)</ProductBuildConfiguration>
-    <ProductBuildConfiguration Condition="'$(Configuration)' == 'FlyScanDebug'">Debug</ProductBuildConfiguration>
-    <ProductBuildConfiguration Condition="'$(Configuration)' == 'FlyScanRelease'">Release</ProductBuildConfiguration>
+    <ProductBuildConfiguration Condition="'$(Configuration)' == 'FlyScanDebug' or '$(Configuration)' == 'MotionBenchDebug'">Debug</ProductBuildConfiguration>
+    <ProductBuildConfiguration Condition="'$(Configuration)' == 'FlyScanRelease' or '$(Configuration)' == 'MotionBenchRelease'">Release</ProductBuildConfiguration>
     <OutputPath>$(ProductSourceRoot)/bin/$(ProductBuildConfiguration)/</OutputPath>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)' == 'FlyScanDebug'">
+  <PropertyGroup Condition="'$(Configuration)' == 'FlyScanDebug' or '$(Configuration)' == 'MotionBenchDebug'">
     <DebugSymbols>true</DebugSymbols>
     <Optimize>false</Optimize>
     <DefineConstants>$(DefineConstants);DEBUG</DefineConstants>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)' == 'FlyScanRelease'">
+  <PropertyGroup Condition="'$(Configuration)' == 'FlyScanRelease' or '$(Configuration)' == 'MotionBenchRelease'">
     <Optimize>true</Optimize>
   </PropertyGroup>
 
@@ -40,7 +40,11 @@
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)FlyScanInovance/$(ProductBuildConfiguration)/</IntermediateOutputPath>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(CompanyProduct)' == 'PlcHmi' or '$(CompanyProduct)' == 'FlyScan'">
+  <PropertyGroup Condition="'$(CompanyProduct)' == 'MotionBench'">
+    <DefineConstants>$(DefineConstants);MOTIONBENCH</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="$(ProductSourceRoot)/**/*.cs" Exclude="$(ProductSourceRoot)/bin/**;$(ProductSourceRoot)/obj/**"
              Link="%(RecursiveDir)%(Filename)%(Extension)" />
@@ -52,8 +56,8 @@
   </ItemGroup>
 
   <Target Name="ValidateCompanyProduct" BeforeTargets="PrepareForBuild"
-          Condition="'$(CompanyProduct)' != 'PlcHmi' and '$(CompanyProduct)' != 'FlyScan'">
-    <Error Text="CompanyProduct 须为 PlcHmi 或 FlyScan。" />
+          Condition="'$(CompanyProduct)' != 'PlcHmi' and '$(CompanyProduct)' != 'FlyScan' and '$(CompanyProduct)' != 'MotionBench'">
+    <Error Text="CompanyProduct 须为 PlcHmi、FlyScan 或 MotionBench。" />
   </Target>
 
   <ItemGroup Condition="'$(CompanyProduct)' == 'PlcHmi'">
@@ -111,11 +115,20 @@
     <ProjectReference Include="../Applications/FlyScan/Company.FlyScan.Runtime/Company.FlyScan.Runtime.csproj" />
     <ProjectReference Condition="'$(FlyScanNativeCylinders)' == 'true'"
                       Include="../Applications/FlyScan/Company.FlyScan.Inovance/Company.FlyScan.Inovance.csproj" />
+    <None Include="../Applications/FlyScan/Config/FlyScan.Station.json" Link="Config/FlyScan.Station.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../examples/Motion/FlyScan.13Axes.json" Link="Config/FlyScan.13Axes.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../examples/Motion/FlyScan.Cylinders.json" Link="Config/FlyScan.Cylinders.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../examples/Motion/FlyScan.DemoRecipe.json" Link="Config/FlyScan.DemoRecipe.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CompanyProduct)' == 'MotionBench'">
+    <ProjectReference Include="../Applications/MotionBench/Company.MotionBench.Runtime/Company.MotionBench.Runtime.csproj" />
+    <ProjectReference Include="../Hardware/Company.Hardware.ControlCard.None/Company.Hardware.ControlCard.None.csproj" />
+    <ProjectReference Include="../Hardware/Company.Hardware.ControlCard.INOVANCE/Company.Hardware.ControlCard.INOVANCE.csproj" />
+    <None Include="../Applications/MotionBench/Config/MotionBench.TwoAxis.json;../Applications/MotionBench/Config/MotionBench.Inovance.example.json"
+          Link="Config/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

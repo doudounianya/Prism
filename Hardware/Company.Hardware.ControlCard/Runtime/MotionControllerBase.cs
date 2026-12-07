@@ -1,4 +1,4 @@
-﻿using Company.Logger;
+using Company.Logger;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Company.Hardware.ControlCard;
@@ -97,7 +97,10 @@ public abstract partial class MotionControllerBase : IMotionController
     }
 
     /// <summary>停止失败仍尝试关闭；最终使旧会话、旧状态和等待者失效。</summary>
-    public void Close()
+    public void Close() => TryClose();
+
+    /// <summary>返回资源是否已释放。释放失败时，重复调用可继续清理上次会话。</summary>
+    public bool TryClose()
     {
         lock (_sync)
         {
@@ -108,7 +111,7 @@ public abstract partial class MotionControllerBase : IMotionController
                     try { StopCore(null, StopMode.Decelerate); }
                     catch (Exception exception) { LogSafely(exception); }
                 }
-                if (_resourcesMayExist) TryReleaseResources();
+                return !_resourcesMayExist || TryReleaseResources();
             }
             finally { InvalidateSession(); }
         }
@@ -136,7 +139,8 @@ public abstract partial class MotionControllerBase : IMotionController
         foreach (var state in CoordinateStateBuffer) { state.Valid = false; state.Busy = false; state.Paused = false; state.Enabled = false; state.Queued = false; state.Cleared = false; }
         foreach (var state in InputStateBuffer) state.Valid = false;
         foreach (var state in OutputStateBuffer) state.Valid = false;
-        Configuration = null!;
+        // 释放失败后保留映射，供下次关闭核对设备资源。旧会话已经失效。
+        if (!_resourcesMayExist) Configuration = null!;
     }
 
     private void ResetStates(MotionConfiguration? config)

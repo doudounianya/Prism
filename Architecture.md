@@ -1,6 +1,6 @@
 # 分层与依赖约定
 
-本工程采用同一进程内的模块化应用。WPF/Prism 负责桌面界面和装配，硬件、PLC 后台、存储实现不依赖桌面运行时。两种软件经由同一 WPF 项目 `Company.Shell` 构建，各自的应用装配和桌面源码留在 `Applications` 内。
+本工程采用同一进程内的模块化应用。WPF/Prism 负责桌面界面和装配，硬件、PLC 后台、存储实现不依赖桌面运行时。PLC HMI、FlyScan 和两轴测试台经由同一 WPF 项目 `Company.Shell` 构建，各自的应用装配和桌面源码留在 `Applications` 内。
 
 ## 当前项目职责
 
@@ -50,6 +50,14 @@ Applications/FlyScan/
 ```
 
 `Company.FlyScan.Device` 由 `Company.FlyScan.Runtime` 引用，设备项目只引用 `Company.Hardware.ControlCard`。运行层的仿真装配注入 `NoneControlCard`，页面通过已有的应用适配读取设备反馈。运动驱动项目仍位于 `Hardware`。解决方案的 `Applications/FlyScan` 下显示 Device 和 Runtime，飞拍构建配置编译这两个项目。
+
+### 通用运动控制与两轴测试台
+
+`Hardware/Company.Hardware.ControlCard` 按配置解析逻辑轴、物理轴与插补组。两轴组执行 XY 直线，三轴组沿用现有 XYZ 轨迹。设备专有能力由驱动实现和确认，例如汇川二维直线使用 `IMC_CrdLineXY`。
+
+`Applications/MotionBench` 与 `FlyScan`、`PlcHmi` 同级。`Company.MotionBench.Runtime` 装配测试会话和公共轴参数页的数据绑定。桌面源码由 `Company.Shell` 的 `MotionBenchDebug` 或 `MotionBenchRelease` 编译。测试台独立配置两根轴和一组 XY 坐标，不引用飞拍运行层。
+
+FlyScan 在 `FlyScan.Station.json` 指定自己的运动配置、三轴扫描组和 1:1 旋转跟随。仿真装配读取这三个绑定，示教、机器人到位、视觉 Ready 和位置触发仍由飞拍流程负责。
 
 ### FlyScan 控制卡准备和设备初始化
 
