@@ -21,6 +21,8 @@ internal static partial class Program
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         if (args.FirstOrDefault() is "--alarm-refresh-seed" or "--alarm-refresh-benchmark")
             return RunAlarmRefreshBenchmark(args);
+        if (args.FirstOrDefault() == "--native-cylinders")
+            return RunNativeCylinderPage(args[1]);
         bool packaged = args is ["--package-recovery", "checkpoint" or "resume" or "reopen" or "rollback-preview", _];
         bool historyReplay = args is ["--package-history", "seed" or "reopen", _];
         if (args.FirstOrDefault() == "--package-recovery" && !packaged) return 2;

@@ -73,3 +73,45 @@ $nugetSource = Join-Path $env:USERPROFILE '.nuget/packages'
 python -B tools/package_release_candidates.py --restore-source $nugetSource --output C:/Temp/PrismInovanceCylinderCandidates
 python -B tools/verify_release_candidates.py --desktop --plc-opcua --plc-parameters --plc-mode-operations --plc-lifecycle --packages C:/Temp/PrismInovanceCylinderCandidates --output C:/Temp/PrismInovanceCylinderVerification --restore-source $nugetSource --mysql-bin 'C:/Program Files/MySQL/MySQL Server 8.0/bin'
 ```
+
+## 公共气缸参数页切换驱动
+
+没有本机后端配置时默认仿真。仿真构建和含汇川驱动的构建均支持仿真。部署实机气缸调试功能时，单独发布包含汇川驱动的 FlyScan。
+
+```powershell
+dotnet publish Company.Shell/Company.Shell.csproj -c Release -p:CompanyProduct=FlyScan -p:FlyScanNativeCylinders=true --self-contained false -o C:/Temp/PrismFlyScanInovance
+```
+
+- 将[后端配置样例](../examples/Motion/FlyScan.CylinderBackend.example.json)复制到安装目录的 `Config/FlyScan.CylinderBackend.local.json`。填写现场卡号、Windows 气缸调试组 SID 及手动调试许可 DI 的 `bank`、`bit` 和 `activeLevel`，再将 `backend` 改为 `inovance`。
+- `motionProfile` 指向安装目录 `Config` 中的现场运动配置，例如 `FlyScan.CylinderMotion.local.json`。该文件需要显式设置 `enabled` 和 `allowNativeHardware`，并提供现场轴、DI 和 DO 资源范围。两个驱动读取同名的 `Config/FlyScan.Cylinders.json`，现场点位须按接线确认。手动调试许可 DI 不能与任一到位 DI 重叠。
+- 页面进入后可以只读查看。操作和调参同时依赖有效的现场手动调试许可 DI、有效的气缸反馈和启动应用的 Windows 用户令牌。变更 Windows 授权后，以相应账号重新登录并重启应用。实机气缸使用实际到位 DI，独立保存每缸延时参数。工作台顶栏标明当前只有气缸使用实机。
+- 仿真包内没有汇川 SDK、本机后端配置或本机运动配置。启用汇川后，配置或开卡错误会提示启动失败。正常关闭窗口时先撤销气缸输出并确认 DO 读回，再释放会话。
+
+### 公共气缸页验证
+
+统一入口使用模拟 SDK 启动配置为汇川的 FlyScan 桌面宿主。测试从公共气缸参数页操作，核对模拟 SDK 中的输出和页面反馈。实机验收暂缓。
+
+2026-12-07 统一复跑 **26 项通过，0 项失败，0 项未运行**。Debug、Release 和 FlyScanDebug 构建均通过。
+
+| 检查 | 结果 |
+| --- | --- |
+| 汇川公共气缸页 | 15 项断言通过。覆盖默认仿真、显式选汇川、双缸到位与超时隔离、授权及许可撤销、参数分开保存、退出撤销线圈 |
+| 汇川驱动与模拟 SDK | 27 项断言通过 |
+| FlyScan 桌面仿真 | 159 项断言通过 |
+| FlyScan 发布包恢复 | 42 项断言通过 |
+| 含汇川驱动的发布构建 | 发布成功。发布目录包含汇川驱动和 x64 SDK，本机配置留在安装端 |
+
+### PLC HMI 离线回归
+
+| 检查 | 通过断言 |
+| --- | ---: |
+| OPC UA 模式反馈、IO 重连和停止握手 | 95 |
+| 轴及气缸参数和操作权限 | 265 |
+| 调试开关、初始化和维护人员锁 | 141 |
+| 托盘、断线、退出和重启 | 153 |
+
+```powershell
+$nugetSource = Join-Path $env:USERPROFILE '.nuget/packages'
+python -B tools/package_release_candidates.py --restore-source $nugetSource --output C:/Temp/PrismCylinderPageCandidates
+python -B tools/verify_release_candidates.py --desktop --flyscan-recovery --plc-opcua --plc-parameters --plc-mode-operations --plc-lifecycle --packages C:/Temp/PrismCylinderPageCandidates --output C:/Temp/PrismCylinderPageVerification --restore-source $nugetSource --mysql-bin 'C:/Program Files/MySQL/MySQL Server 8.0/bin'
+```

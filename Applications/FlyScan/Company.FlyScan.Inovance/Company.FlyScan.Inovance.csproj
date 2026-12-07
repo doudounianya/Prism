@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Imc30G.Verification" />
+    <InternalsVisibleTo Include="SharedControlPages.Smoke" />
     <ProjectReference Include="../Company.FlyScan.Device/Company.FlyScan.Device.csproj" />
     <ProjectReference Include="../../../Hardware/Company.Hardware.ControlCard.INOVANCE/Company.Hardware.ControlCard.INOVANCE.csproj" />
   </ItemGroup>

@@ -51,7 +51,7 @@ def check_inventory(app, files, read_file, *, allow_legacy_plc_motion=False, all
         profile = json.loads(read_file("Config/FlyScan.13Axes.json"))
         if profile["allowNativeHardware"] is not False or profile["enabled"] is not False:
             raise ValueError("The packaged example must keep native hardware and physical motion disabled by default.")
-        foreign = ("Company.PlcHmi.", "Company.Hardware.PLC", "Company.Hardware.ControlCard.INOVANCE", "IMC_API")
+        foreign = ("Company.PlcHmi.", "Company.Hardware.PLC", "Company.FlyScan.Inovance", "Company.Hardware.ControlCard.INOVANCE", "IMC_API")
     if required - files:
         raise ValueError(f"Missing {app} files: {', '.join(sorted(required - files))}")
     foreign_prefixes = tuple(prefix.casefold() for prefix in foreign)

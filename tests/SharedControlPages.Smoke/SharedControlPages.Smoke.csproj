@@ -8,5 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Company.Shell/Company.Shell.csproj" />
+    <ProjectReference Include="../../Applications/FlyScan/Company.FlyScan.Inovance/Company.FlyScan.Inovance.csproj" />
+    <Compile Include="../FlyScan.Cylinders.Smoke/MockInovance.cs" Link="MockInovance.cs" />
   </ItemGroup>
 </Project>

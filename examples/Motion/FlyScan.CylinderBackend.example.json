@@ -1,0 +1,7 @@
+{
+  "backend": "simulation",
+  "cardNumber": 0,
+  "motionProfile": "FlyScan.CylinderMotion.local.json",
+  "operatorGroupSid": null,
+  "manualDebugInput": null
+}

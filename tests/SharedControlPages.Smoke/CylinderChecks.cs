@@ -46,7 +46,7 @@ internal static partial class Program
         }
     }
 
-    private static async Task VerifyCylinderSettings(SimulatedMachine machine, SimulatedCylinderPage model, string journal)
+    private static async Task VerifyCylinderSettings(SimulatedMachine machine, FlyScanCylinderPage model, string journal)
     {
         var directory = Path.GetDirectoryName(journal)!;
         var settings = Path.Combine(directory, "cylinder-settings.json");
@@ -77,7 +77,7 @@ internal static partial class Program
             """;
         File.WriteAllText(invalidSettings, invalid);
         using (var invalidBoot = new SimulatedMachine(motion, invalidSettings))
-        using (var invalidPage = new SimulatedCylinderPage(invalidBoot))
+        using (var invalidPage = new FlyScanCylinderPage(invalidBoot))
             Check(invalidPage.OperationMessage.Contains("参数读取失败") &&
                 invalidBoot.ReadCylinderSettings(1) is { VirtualSensor: false, Retract.Timeout: 800 } &&
                 File.ReadAllText(invalidSettings) == invalid,
@@ -86,7 +86,7 @@ internal static partial class Program
         var blockedSettings = Path.Combine(directory, "blocked-cylinder-settings.json");
         Directory.CreateDirectory(blockedSettings);
         using var blocked = new SimulatedMachine(motion, blockedSettings);
-        using var blockedPage = new SimulatedCylinderPage(blocked);
+        using var blockedPage = new FlyScanCylinderPage(blocked);
         blocked.SelectRole(UserRole.Administrator);
         blocked.SetFeedback(0, 30);
         await blockedPage.SetViewVisibleAsync(true);
@@ -108,7 +108,7 @@ internal static partial class Program
     {
         VerifyCylinderInputDebounce();
         var machine = ((Company.FlyScan.Shell.MainWindow)window).Machine;
-        var model = (SimulatedCylinderPage)view.DataContext;
+        var model = (FlyScanCylinderPage)view.DataContext;
         Button ButtonFor(string text) => Walk<Button>(view).Single(button => button.IsVisible && Equals(button.Content, text));
         bool OutputsOff() => machine.ReadCylinder(1) is { RetractOutput: false, ExtendOutput: false };
         var pages = (TabControl)window.FindName("Pages");
@@ -213,7 +213,7 @@ internal static partial class Program
         async Task SetVirtualSensor(bool enabled)
         {
             var button = Walk<Button>(view).Single(item =>
-                item.DataContext is SimulatedCylinderPage.ValueField { Key: SimulatedCylinderPage.EditKey.VirtualSensor });
+                item.DataContext is FlyScanCylinderPage.ValueField { Key: FlyScanCylinderPage.EditKey.VirtualSensor });
             await Wait(() => button.IsEnabled, "authorized virtual-sensor setting is editable");
             var complete = window.Dispatcher.InvokeAsync(async () =>
             {

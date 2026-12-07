@@ -33,12 +33,12 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
     ];
 
     public SimulatedMachine(string profilePath, string? cylinderSettingsPath = null,
-        string? cylinderMappingPath = null)
+        string? cylinderMappingPath = null, bool simulateCylinders = true)
     {
         var profile = MotionConfigurationFile.Load(profilePath);
         profile.Enabled = true;
         profile.AllowNativeHardware = false;
-        Cylinders = cylinderMappingPath is null
+        Cylinders = !simulateCylinders ? [] : cylinderMappingPath is null
             ? Array.AsReadOnly(new CylinderDefinition[] { new(1, "仿真双作用气缸", new(2, 0, 1, 0, 1)) })
             : CylinderIoConfiguration.Load(cylinderMappingPath);
         profile.InputBankCount = Math.Max(Math.Max(profile.InputBankCount, GeneralIoBank + 1),

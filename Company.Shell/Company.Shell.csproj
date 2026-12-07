@@ -34,6 +34,11 @@
   <PropertyGroup Condition="'$(CompanyProduct)' == 'FlyScan'">
     <DefineConstants>$(DefineConstants);FLYSCAN</DefineConstants>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(CompanyProduct)' == 'FlyScan' and '$(FlyScanNativeCylinders)' == 'true'">
+    <DefineConstants>$(DefineConstants);FLYSCAN_NATIVE_CYLINDERS</DefineConstants>
+    <OutputPath>$(ProductSourceRoot)/bin/Inovance/$(ProductBuildConfiguration)/</OutputPath>
+    <IntermediateOutputPath>$(BaseIntermediateOutputPath)FlyScanInovance/$(ProductBuildConfiguration)/</IntermediateOutputPath>
+  </PropertyGroup>
 
   <ItemGroup Condition="'$(CompanyProduct)' == 'PlcHmi' or '$(CompanyProduct)' == 'FlyScan'">
     <Compile Include="Program.cs" />
@@ -104,6 +109,8 @@
 
   <ItemGroup Condition="'$(CompanyProduct)' == 'FlyScan'">
     <ProjectReference Include="../Applications/FlyScan/Company.FlyScan.Runtime/Company.FlyScan.Runtime.csproj" />
+    <ProjectReference Condition="'$(FlyScanNativeCylinders)' == 'true'"
+                      Include="../Applications/FlyScan/Company.FlyScan.Inovance/Company.FlyScan.Inovance.csproj" />
     <None Include="../examples/Motion/FlyScan.13Axes.json" Link="Config/FlyScan.13Axes.json"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../examples/Motion/FlyScan.Cylinders.json" Link="Config/FlyScan.Cylinders.json"

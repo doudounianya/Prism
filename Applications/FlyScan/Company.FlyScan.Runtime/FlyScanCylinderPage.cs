@@ -6,25 +6,26 @@ using System.Globalization;
 namespace Company.FlyScan.Runtime;
 
 /// <summary>把飞拍设备的气缸状态适配到公共参数页。权限与提交上下文属于应用。</summary>
-public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPropertyChanged, IDisposable
+public sealed class FlyScanCylinderPage : ICylinderParameterPage, INotifyPropertyChanged, IDisposable
 {
-    private readonly SimulatedMachine _machine;
+    private readonly ICylinderPageSource _machine;
     private bool _visible;
     private int _viewRevision;
     private string _message = "";
     private CylinderDefinition? _selected;
     private static readonly CylinderFeedback Unmapped = new(null, null, null, null, null, null, CylinderAlarm.None, 0, 0, 0);
 
-    public SimulatedCylinderPage(SimulatedMachine machine)
+    public FlyScanCylinderPage(ICylinderPageSource machine)
     {
         _machine = machine;
+        Devices = [machine.DeviceName];
         _selected = machine.Cylinders.FirstOrDefault();
         machine.CylinderChanged += CylinderChanged;
         machine.PropertyChanged += MachineChanged;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
-    public IReadOnlyList<string> Devices { get; } = ["IMC30G-E 仿真"];
+    public IReadOnlyList<string> Devices { get; }
     public string SelectedDevice { get => Devices[0]; set { } }
     public IReadOnlyList<CylinderDefinition> Components => _machine.Cylinders;
     public CylinderDefinition? SelectedComponent
@@ -51,15 +52,19 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
 
     private CylinderFeedback Feedback => _selected is { } cylinder ? _machine.ReadCylinder(cylinder.Number) : Unmapped;
     private CylinderSettings Settings => _selected is { } cylinder
-        ? _machine.ReadCylinderSettings(cylinder.Number) : SimulatedCylinderSettings.Defaults;
+        ? _machine.ReadCylinderSettings(cylinder.Number) : CylinderSettingsFile.Defaults;
     public bool CanUseControls => _selected is not null && _visible && _machine.CanAdjust && Feedback.Ready;
     private bool CanEdit => CanUseControls && Feedback.Command is null && Feedback.Alarm == CylinderAlarm.None;
     public bool HasAlarmFeedback => _selected is not null;
     public bool HasExtendedCylinderFields => HasAlarmFeedback;
-    public string SensorSource => Settings.VirtualSensor ? "虚拟传感器 · 上位机定时模拟" : "仿真到位输入 · DI";
-    public string OperationMessage => _selected is not { } cylinder ? "尚未配置仿真气缸 IO 点位。" :
+    public bool IsSimulation => _machine.IsSimulation;
+    public string SensorSource => !IsSimulation ? "汇川 EtherCAT · 实际 DI" :
+        Settings.VirtualSensor ? "虚拟传感器 · 上位机定时模拟" : "仿真到位输入 · DI";
+    public string OperationMessage => _selected is not { } cylinder ? "尚未配置气缸 IO 点位。" :
         CanUseControls && _message.Length != 0 ? _message :
-        _machine.CylinderSettingsMessage(cylinder.Number) ?? "可查看气缸反馈。手动调试并具有操作权限时可控制气缸和修改参数。";
+        _machine.CylinderSettingsMessage(cylinder.Number) ?? (IsSimulation
+            ? "可查看气缸反馈。手动调试并具有操作权限时可控制气缸和修改参数。"
+            : "可查看汇川反馈。气缸操作和参数修改需要现场手动调试许可及受权的 Windows 账号。");
 
     public string CurrentState => _selected is null ? "待配置" : Feedback switch
     {
@@ -101,9 +106,9 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
 
     public ConfigurationFields Options => new(
         new(null, "双作用气缸", "", "False", false, false),
-        new(EditKey.VirtualSensor, "虚拟传感器", "", Settings.VirtualSensor.ToString(), Settings.VirtualSensor, CanEdit),
-        Editable(EditKey.RetractSimulation, "模拟缩回时间", Settings.Retract.SimulationTime),
-        Editable(EditKey.ExtendSimulation, "模拟伸出时间", Settings.Extend.SimulationTime));
+        new(IsSimulation ? EditKey.VirtualSensor : null, "虚拟传感器", "", Settings.VirtualSensor.ToString(), Settings.VirtualSensor, IsSimulation && CanEdit),
+        Editable(EditKey.RetractSimulation, "模拟缩回时间", Settings.Retract.SimulationTime, IsSimulation),
+        Editable(EditKey.ExtendSimulation, "模拟伸出时间", Settings.Extend.SimulationTime, IsSimulation));
 
     public void SelectComponent(int offset)
     {
@@ -121,12 +126,13 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
         return Task.CompletedTask;
     }
 
-    public Task OperateAsync(string action, int? position = null)
+    public async Task OperateAsync(string action, int? position = null)
     {
-        if (!_visible || _selected is not { } cylinder) return Task.CompletedTask;
-        _machine.TryOperateCylinder(cylinder.Number, action, out _message);
+        if (!CanUseControls || _selected is not { } cylinder) return;
+        var revision = _viewRevision;
+        var message = await _machine.OperateCylinderAsync(cylinder.Number, action, _machine.ContextVersion);
+        if (revision == _viewRevision) _message = message;
         Changed();
-        return Task.CompletedTask;
     }
 
     public ParameterEntry? BeginEntry(object field)
@@ -135,14 +141,16 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
         var config = Settings;
         var context = _machine.ContextVersion;
         var view = _viewRevision;
-        return new ParameterEntry(value.Name, value.Unit, value.Value, false, Validate, input =>
+        return new ParameterEntry(value.Name, value.Unit, value.Value, false, Validate, async input =>
         {
             if (CanEdit && view == _viewRevision && context == _machine.ContextVersion && config == Settings &&
                 ApplyValue(config, key, input) is { } next)
-                _message = _machine.ConfigureCylinder(cylinder.Number, next);
+            {
+                var message = await _machine.ConfigureCylinderAsync(cylinder.Number, next, context);
+                if (view == _viewRevision) _message = message;
+            }
             else _message = "操作条件或参数已变化，请重新打开参数设置。";
             Changed();
-            return Task.CompletedTask;
         }) { IsBoolean = key == EditKey.VirtualSensor };
 
         string? Validate(string input) => ApplyValue(config, key, input)?.IsValid() == true
@@ -196,8 +204,8 @@ public sealed class SimulatedCylinderPage : ICylinderParameterPage, INotifyPrope
         _ => 0
     };
 
-    private ValueField Editable(EditKey key, string name, int value) =>
-        new(key, name, "ms", value.ToString(CultureInfo.InvariantCulture), null, CanEdit);
+    private ValueField Editable(EditKey key, string name, int value, bool supported = true) =>
+        new(supported ? key : null, name, "ms", supported ? value.ToString(CultureInfo.InvariantCulture) : "—", null, supported && CanEdit);
     private static ValueField Number(int value, string unit = "ms") =>
         new(null, "", unit, value.ToString(CultureInfo.InvariantCulture), null, false);
     private void CylinderChanged(object? sender, EventArgs e) => Changed();

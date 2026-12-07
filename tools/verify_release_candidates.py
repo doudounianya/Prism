@@ -30,6 +30,7 @@ FULL_OFFLINE_CHECKS = {
     "build-flyscan-debug",
     "Headless.Smoke", "Platform.Smoke", "HmiAuthorization.Smoke", "Runtime.Smoke",
     "Motion.Configuration.Smoke", "FlyScan.Workflow.Smoke", "FlyScan.Cylinders.Smoke", "SharedIo.Smoke", "SharedControlPages.Smoke",
+    "flyscan-native-cylinder-page",
     "flyscan-package-recovery", "flyscan-upgrade-and-rollback", "build-plc-history-probe",
     "plc-history-and-rollback", "plc-desktop-and-rollback", "plc-opcua-loopback",
     "plc-parameter-permissions", "plc-mode-operations", "plc-lifecycle",
@@ -248,6 +249,12 @@ def verify_source(results, output, restore_source, desktop, full_offline, mysql_
                                   *msbuild, *product, "--", *arguments])
                 if suite == FLYSCAN_PROBE:
                     flyscan_probe_ready = ran
+
+        if desktop and flyscan_probe_ready:
+            run("flyscan-native-cylinder-page", ["dotnet", "run", "--project", f"tests/{FLYSCAN_PROBE}/{FLYSCAN_PROBE}.csproj",
+                "-c", "Release", "--no-build", "-p:CompanyProduct=FlyScan", "--", "--native-cylinders", str(output / "native-cylinder-page")])
+        elif desktop:
+            record(results, "flyscan-native-cylinder-page", "notRun", detail="The shared FlyScan desktop probe failed.")
 
         if flyscan_fixtures:
             if not desktop and release_built:

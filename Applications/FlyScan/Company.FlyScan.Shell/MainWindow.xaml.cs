@@ -17,12 +17,15 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _axisRefresh = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly DispatcherTimer _cylinderRefresh = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly DispatcherTimer _summaryRefresh = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly NativeCylinderPageSource? _nativeCylinders;
+    private bool _cylinderClosePending, _cylindersClosed;
 
     public MainWindow(SimulatedIoMonitor monitor, SimulatedMachine machine, SimulatedModePage mode,
-        SimulatedAxisPage axis, SimulatedCylinderPage cylinder, FlyScanStorage storage, FlyScanHistory history)
+        SimulatedAxisPage axis, FlyScanCylinderPage cylinder, ICylinderPageSource cylinderSource, FlyScanStorage storage, FlyScanHistory history)
     {
         _monitor = monitor;
         _machine = machine;
+        _nativeCylinders = cylinderSource as NativeCylinderPageSource;
         ModeDisplay = mode;
         _historyLocation = Path.GetDirectoryName(storage.JournalPath);
         InitializeComponent();
@@ -34,6 +37,13 @@ public partial class MainWindow : Window
         AxisPage.DataContext = axis;
         CylinderPage.DataContext = cylinder;
         CylinderSensorSimulation.DataContext = cylinder;
+        if (_nativeCylinders is not null)
+        {
+            Title = "飞拍 · 气缸实机调试";
+            CylinderSensorSimulation.Visibility = Visibility.Collapsed;
+            CylinderPage.VirtualSensorHint = "实机到位来自汇川 DI";
+            Closing += CloseNativeCylinderSession;
+        }
         SimulationRole.ItemsSource = SimulatedMachine.Roles;
         SimulationMode.ItemsSource = SimulatedMachine.Modes;
         SimulationStatus.ItemsSource = SimulatedMachine.States;
@@ -47,7 +57,7 @@ public partial class MainWindow : Window
         _axisRefresh.Tick += async (_, _) => await axis.RefreshAsync();
         _axisRefresh.Start();
         _cylinderRefresh.Tick += (_, _) => machine.TickCylinder();
-        _cylinderRefresh.Start();
+        if (_nativeCylinders is null) _cylinderRefresh.Start();
         ContentRendered += PreloadWorkspace;
         Closed += (_, _) =>
         {
@@ -65,8 +75,28 @@ public partial class MainWindow : Window
     }
 
     public SimulatedMachine Machine => _machine;
+    public bool IsNativeCylinderWorkbench => _nativeCylinders is not null;
+    public string WorkbenchDetail => _nativeCylinders is null ? "仿真" : "气缸实机 · 其余仿真";
     public SimulatedModePage ModeDisplay { get; }
     public ToggleButton ScanConnectionInput => ScanPage.ConnectedSignal;
+
+    private async void CloseNativeCylinderSession(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_cylindersClosed || _nativeCylinders is null) return;
+        e.Cancel = true;
+        if (_cylinderClosePending) return;
+        _cylinderClosePending = true;
+        try
+        {
+            _cylindersClosed = await _nativeCylinders.TryCloseAsync();
+            if (_cylindersClosed)
+                _ = Dispatcher.BeginInvoke(new Action(Close));
+            else
+                MessageBox.Show(this, "气缸输出尚未确认关闭。通信恢复后请重试退出。", "气缸会话",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { _cylinderClosePending = false; }
+    }
 
     private void NavigateParameters(string target)
     {

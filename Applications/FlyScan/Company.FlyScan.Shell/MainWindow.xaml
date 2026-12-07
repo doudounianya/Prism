@@ -80,7 +80,8 @@
             <local:ResidentTabControl.Template>
                 <ControlTemplate TargetType="{x:Type local:ResidentTabControl}">
                     <DockPanel KeyboardNavigation.TabNavigation="Local">
-                        <hmi:WorkspaceHeader x:Name="Header" DockPanel.Dock="Top" ProductTitle="飞拍" ProductDetail="仿真"
+                        <hmi:WorkspaceHeader x:Name="Header" DockPanel.Dock="Top" ProductTitle="飞拍"
+                                             ProductDetail="{Binding WorkbenchDetail, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"
                                              ModeText="{Binding ModeDisplay.ModeText, RelativeSource={RelativeSource AncestorType=local:MainWindow}}"
                                              StateText="{Binding ModeDisplay.StatusText, RelativeSource={RelativeSource AncestorType=local:MainWindow}}">
                             <hmi:WorkspaceHeader.Style>
@@ -93,6 +94,10 @@
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Machine.CanAdjust, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
                                             <Setter Property="PermissionText" Value="手动调试 · 参数可操作"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsNativeCylinderWorkbench, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
+                                            <Setter Property="ConnectionText" Value="气缸反馈见参数页"/>
+                                            <Setter Property="PermissionText" Value="气缸权限见参数页"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

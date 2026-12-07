@@ -56,6 +56,27 @@ public sealed class FlyScanCylinderSession : IDisposable
 
     public IReadOnlyList<CylinderDefinition> Cylinders { get; }
 
+    public bool? ReadInput(CylinderIoPoint point)
+    {
+        lock (_gate)
+        {
+            if (_closing || !_device.IsInitialized) return null;
+            var inputs = _device.ReadDigitalBank(point.Bank, input: true);
+            return inputs?.GetValueOrDefault(point.Bit) is { Valid: true, Available: true } state ? state.Value : null;
+        }
+    }
+
+    public bool TryConfigure(int number, CylinderSettings settings, Func<bool> persist, bool allowMotion)
+    {
+        lock (_gate)
+        {
+            if (!allowMotion || _closing || !_device.IsInitialized || !_blocks.TryGetValue(number, out var block))
+                return false;
+            block.Tick(connected: true, allowMotion: true);
+            return block.CanConfigure(settings) && persist() && block.TryConfigure(settings);
+        }
+    }
+
     public CylinderFeedback ReadFeedback(int number)
     {
         lock (_gate)

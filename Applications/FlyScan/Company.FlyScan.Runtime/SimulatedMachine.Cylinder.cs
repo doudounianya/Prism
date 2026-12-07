@@ -2,7 +2,7 @@ using Company.FlyScan.Device;
 
 namespace Company.FlyScan.Runtime;
 
-public sealed partial class SimulatedMachine
+public sealed partial class SimulatedMachine : ICylinderPageSource
 {
     private static readonly TimeProvider CylinderClock = TimeProvider.System;
     private static readonly TimeSpan PhysicalTravel = TimeSpan.FromMilliseconds(160);
@@ -17,10 +17,24 @@ public sealed partial class SimulatedMachine
         cylinder.Block.Feedback.Alarm == CylinderAlarm.None ? flags : flags | FlyScanHistory.CylinderAlarmBit(cylinder.Definition.Number));
     public event EventHandler? CylinderChanged;
 
+    string ICylinderPageSource.DeviceName => "IMC30G-E 仿真";
+    bool ICylinderPageSource.IsSimulation => true;
+    string? ICylinderPageSource.CylinderSettingsMessage(int number) => CylinderSettingsMessage(number);
+    Task<string> ICylinderPageSource.OperateCylinderAsync(int number, string action, long contextVersion)
+    {
+        if (contextVersion != ContextVersion) return Task.FromResult("操作条件已变化，请重新操作。");
+        TryOperateCylinder(number, action, out string message);
+        return Task.FromResult(message);
+    }
+
+    Task<string> ICylinderPageSource.ConfigureCylinderAsync(int number, CylinderSettings settings, long contextVersion) =>
+        Task.FromResult(contextVersion == ContextVersion
+            ? ConfigureCylinder(number, settings) : "操作条件已变化，请重新打开参数设置。");
+
     private CylinderInstance CreateCylinder(CylinderDefinition definition, string? firstSettingsPath)
     {
-        var path = SimulatedCylinderSettings.PathFor(firstSettingsPath, definition.Number);
-        var settings = SimulatedCylinderSettings.Load(path, out var message);
+        var path = CylinderSettingsFile.PathFor(firstSettingsPath, definition.Number);
+        var settings = CylinderSettingsFile.Load(path, out var message);
         return new(definition, _device.CreateCylinder(definition.Io, settings, CylinderClock), path, message);
     }
 
@@ -81,7 +95,7 @@ public sealed partial class SimulatedMachine
             return "需手动调试、有效反馈和对应角色。";
         TickCylinder();
         if (!cylinder.Block.CanConfigure(settings)) return "操作条件已变化，请重新打开参数设置。";
-        if (cylinder.SettingsPath is { } path && !SimulatedCylinderSettings.TrySave(path, settings, out string? error))
+        if (cylinder.SettingsPath is { } path && !CylinderSettingsFile.TrySave(path, settings, out string? error))
             return "仿真气缸参数保存失败，当前参数未更新。" + error;
 
         // 保存与应用在同一个仿真调度线程内完成。

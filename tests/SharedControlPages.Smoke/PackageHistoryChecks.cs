@@ -68,7 +68,7 @@ internal static partial class Program
         Named<TabControl>("ParameterPages").SelectedItem = Named<TabItem>("CylinderTab");
         await Idle();
         var cylinderView = Named<CylinderParameterView>("CylinderPage");
-        var cylinder = (SimulatedCylinderPage)cylinderView.DataContext;
+        var cylinder = (FlyScanCylinderPage)cylinderView.DataContext;
         var machine = ((Company.FlyScan.Shell.MainWindow)window).Machine;
         Check(cylinderView.IsVisible && cylinder.Options.VirtualSensor.DisplayBooleanValue == true &&
             cylinder.Retract.ArrivalDelay.Value == "70" && cylinder.Extend.AlarmDelay.Value == "950" &&

@@ -11,7 +11,7 @@ internal static partial class Program
     private static async Task VerifyIndependentCylinders(Window window, CylinderParameterView view, string journal)
     {
         var machine = ((Company.FlyScan.Shell.MainWindow)window).Machine;
-        var model = (SimulatedCylinderPage)view.DataContext;
+        var model = (FlyScanCylinderPage)view.DataContext;
         var first = model.Components.Single(item => item.Number == 1);
         var second = model.Components.Single(item => item.Number == 2);
         Check(second.Io.ExtendInput == new CylinderIoPoint(3, 7) && second.Io.ExtendOutput == new CylinderIoPoint(3, 9),

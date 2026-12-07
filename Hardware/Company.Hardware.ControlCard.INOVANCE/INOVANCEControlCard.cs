@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Imc30G.Verification")]
+[assembly: InternalsVisibleTo("SharedControlPages.Smoke")]
 
 namespace Company.Hardware.ControlCard.INOVANCE;
 
