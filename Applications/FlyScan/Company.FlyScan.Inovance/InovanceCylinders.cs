@@ -8,10 +8,12 @@ namespace Company.FlyScan.Inovance;
 public static class InovanceCylinders
 {
     public static FlyScanCylinderSession Open(MotionConfiguration profile, string mappingPath,
-        Func<CylinderDefinition, CylinderSettings> settingsFor, int cardNumber = 0)
+        Func<CylinderDefinition, CylinderSettings> settingsFor, int cardNumber = 0,
+        bool homingAxisUnitsPerSecondConfirmed = false)
     {
         var controller = new INOVANCEControlCard();
         controller.Options.CardNumber = cardNumber;
+        controller.Options.HomingAxisUnitsPerSecondConfirmed = homingAxisUnitsPerSecondConfirmed;
         return Open(controller, profile, mappingPath, settingsFor, TimeProvider.System);
     }
 

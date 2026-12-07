@@ -1,5 +1,5 @@
 <UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="clr-namespace:Company.Hmi.Presentation" xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Class="Company.Hmi.Presentation.AxisParameterView" Background="#F0F5FB" FontFamily="Segoe UI, Microsoft YaHei" FontSize="15">
- <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ComponentPageStyles.xaml"/></ResourceDictionary.MergedDictionaries><Style x:Key="AxisInputBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+ <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ComponentPageStyles.xaml"/></ResourceDictionary.MergedDictionaries><BooleanToVisibilityConverter x:Key="AxisPositioningVisibility"/><Style x:Key="AxisInputBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
  <Setter Property="IsReadOnly" Value="True"/><Setter Property="Text" Value="{Binding Edit.Draft,Mode=OneWay}"/>
  <Setter Property="IsEnabled" Value="True"/><Setter Property="ToolTip" Value="{Binding Edit.Result}"/>
  <Setter Property="Height" Value="44"/><Setter Property="MinWidth" Value="65"/><Setter Property="FontSize" Value="22"/>
@@ -86,7 +86,7 @@
 <StackPanel Orientation="Horizontal" Margin="0,0,24,0"><Ellipse Tag="{Binding PositiveLimit}" Style="{StaticResource SignalLamp}"/><TextBlock Text="正极限" VerticalAlignment="Center"/></StackPanel>
 <StackPanel Orientation="Horizontal" Margin="0,0,24,0"><Ellipse Tag="{Binding ProbeState}" Style="{StaticResource SignalLamp}"/><TextBlock Text="探针" VerticalAlignment="Center"/></StackPanel>
 </WrapPanel></StackPanel><Border Grid.Column="1" Width="1" Background="#DAE5F1" Margin="0,2"/><ItemsControl x:Name="AxisManualParameters" Grid.Column="2" ItemsSource="{Binding ManualParameters}" VerticalAlignment="Center"><ItemsControl.ItemTemplate><DataTemplate><Grid Margin="0,3"><Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap"/><ContentControl Grid.Column="1" Content="{Binding Field}" ContentTemplate="{StaticResource AxisPositionInputCell}"/></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Grid></Border>
-<Border Style="{StaticResource Panel}" Padding="14,0,14,12"><StackPanel>
+<Border Style="{StaticResource Panel}" Padding="14,0,14,12" Visibility="{Binding ShowPositioning, Converter={StaticResource AxisPositioningVisibility}, FallbackValue=Visible}"><StackPanel>
 <TabControl x:Name="AxisPositionTabs" Style="{StaticResource AxisPositionTabStrip}" ItemContainerStyle="{StaticResource AxisPositionTab}" SelectedValuePath="Tag" SelectedValue="{Binding SelectedTab}">
 <TabItem Header="绝对位置"><TabItem.Tag><sys:Int32>3</sys:Int32></TabItem.Tag></TabItem>
 <TabItem Header="相对位置"><TabItem.Tag><sys:Int32>4</sys:Int32></TabItem.Tag></TabItem>

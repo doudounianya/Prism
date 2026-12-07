@@ -96,8 +96,8 @@
                                             <Setter Property="PermissionText" Value="手动调试 · 参数可操作"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsNativeCylinderWorkbench, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True">
-                                            <Setter Property="ConnectionText" Value="气缸反馈见参数页"/>
-                                            <Setter Property="PermissionText" Value="气缸权限见参数页"/>
+                                            <Setter Property="ConnectionText" Value="设备反馈见调试页面"/>
+                                            <Setter Property="PermissionText" Value="操作权限见参数设置"/>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

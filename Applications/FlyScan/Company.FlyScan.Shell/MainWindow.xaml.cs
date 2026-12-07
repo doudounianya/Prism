@@ -17,21 +17,22 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _axisRefresh = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly DispatcherTimer _cylinderRefresh = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly DispatcherTimer _summaryRefresh = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly NativeCylinderPageSource? _nativeCylinders;
+    private readonly NativeFlyScanWorkbench? _nativeCylinders;
     private bool _cylinderClosePending, _cylindersClosed;
 
     public MainWindow(SimulatedIoMonitor monitor, SimulatedMachine machine, SimulatedModePage mode,
-        SimulatedAxisPage axis, FlyScanCylinderPage cylinder, ICylinderPageSource cylinderSource, FlyScanStorage storage, FlyScanHistory history)
+        FlyScanAxisPage axis, FlyScanCylinderPage cylinder, ICylinderPageSource cylinderSource, IIoMonitor io,
+        FlyScanStorage storage, FlyScanHistory history)
     {
         _monitor = monitor;
         _machine = machine;
-        _nativeCylinders = cylinderSource as NativeCylinderPageSource;
+        _nativeCylinders = cylinderSource as NativeFlyScanWorkbench;
         ModeDisplay = mode;
         _historyLocation = Path.GetDirectoryName(storage.JournalPath);
         InitializeComponent();
         ParameterPages.SelectedIndex = AlarmPages.SelectedIndex = ProductionPages.SelectedIndex = 0;
         DataContext = _monitor;
-        IoPage.DataContext = monitor;
+        IoPage.DataContext = io;
         RetainSelection<IIoSignal>(IoPage, signal => signal.LogicalId);
         ModePage.DataContext = mode;
         AxisPage.DataContext = axis;
@@ -39,7 +40,7 @@ public partial class MainWindow : Window
         CylinderSensorSimulation.DataContext = cylinder;
         if (_nativeCylinders is not null)
         {
-            Title = "飞拍 · 气缸实机调试";
+            Title = _nativeCylinders.AxisAndIoEnabled ? "飞拍 · 汇川设备调试" : "飞拍 · 气缸实机调试";
             CylinderSensorSimulation.Visibility = Visibility.Collapsed;
             CylinderPage.VirtualSensorHint = "实机到位来自汇川 DI";
             Closing += CloseNativeCylinderSession;
@@ -54,7 +55,11 @@ public partial class MainWindow : Window
         ScanPage.AxisPageRequested += (_, _) => NavigateParameters("AxisParameterView");
         AxisPage.ParameterPageRequested += NavigateParameters;
         CylinderPage.ParameterPageRequested += NavigateParameters;
-        _axisRefresh.Tick += async (_, _) => await axis.RefreshAsync();
+        _axisRefresh.Tick += async (_, _) =>
+        {
+            await axis.RefreshAsync();
+            if (io is NativeIoMonitor nativeIo) nativeIo.Refresh();
+        };
         _axisRefresh.Start();
         _cylinderRefresh.Tick += (_, _) => machine.TickCylinder();
         if (_nativeCylinders is null) _cylinderRefresh.Start();
@@ -67,6 +72,7 @@ public partial class MainWindow : Window
             _axisRefresh.Stop();
             _summaryRefresh.Stop();
             _cylinderRefresh.Stop();
+            axis.Dispose();
             cylinder.Dispose();
             ScanPage.Dispose();
             machine.Dispose();
@@ -76,7 +82,8 @@ public partial class MainWindow : Window
 
     public SimulatedMachine Machine => _machine;
     public bool IsNativeCylinderWorkbench => _nativeCylinders is not null;
-    public string WorkbenchDetail => _nativeCylinders is null ? "仿真" : "气缸实机 · 其余仿真";
+    public string WorkbenchDetail => _nativeCylinders is null ? "仿真" :
+        _nativeCylinders.AxisAndIoEnabled ? "设备调试 · 飞拍流程仿真" : "气缸实机 · 其余仿真";
     public SimulatedModePage ModeDisplay { get; }
     public ToggleButton ScanConnectionInput => ScanPage.ConnectedSignal;
 
@@ -92,7 +99,7 @@ public partial class MainWindow : Window
             if (_cylindersClosed)
                 _ = Dispatcher.BeginInvoke(new Action(Close));
             else
-                MessageBox.Show(this, "气缸输出尚未确认关闭。通信恢复后请重试退出。", "气缸会话",
+                MessageBox.Show(this, "轴停止或气缸输出关闭尚未确认。通信恢复后请重试退出。", "汇川会话",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _cylinderClosePending = false; }

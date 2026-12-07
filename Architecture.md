@@ -57,7 +57,7 @@ Applications/FlyScan/
 2. **执行设备初始化。** 操作员从公共模式页发起初始化。PLC HMI 按既有握手向 PLC 提出请求。FlyScan 在上位机运行设备初始化流程，按产品配置完成回原点、必要的机构检查和就绪确认。工作台可分别显示「控制卡就绪」和「设备初始化完成」。
 3. **管理运行与退出。** FlyScan 设备服务负责后台采集、手动请求与自动时序的协调、断线处置和退出收尾。界面消费反馈快照。停止和资源释放由设备服务根据有效反馈确认，重连后从新会话重新检查状态。
 
-FlyScan 默认使用 `SimulatedMachine`。包含汇川驱动的 FlyScan 构建可通过本机配置让公共气缸参数页使用 `InovanceCylinders.Open` 打开的独占 EtherCAT 会话。仿真和汇川使用同一个气缸页面适配器、点位文件和功能块。汇川适配后台轮询 DI／DO，页面读取快照。操作和调参需要现场手动调试许可 DI 与获授权的 Windows 账号。模式、轴和其他工作台页面继续显示仿真运行数据。 [公共气缸页适配](Applications/FlyScan/Company.FlyScan.Runtime/FlyScanCylinderPage.cs) · [汇川反馈与操作](Applications/FlyScan/Company.FlyScan.Runtime/NativeCylinderPageSource.cs)
+FlyScan 默认使用 `SimulatedMachine`。包含汇川驱动的 FlyScan 构建可通过本机配置打开独占 EtherCAT 会话。公共气缸页与显式启用的轴参数、IO 监控共用该会话。后台轮询轴和 DI／DO，页面读取快照。轴操作与气缸调参使用同一现场手动调试许可 DI 和 Windows 授权组。轴参数页提供使能、回原点、按住点动和停止，IO 监控只读显示板卡位值。飞拍流程和模式工作台仍使用仿真。 [公共轴参数页适配](Applications/FlyScan/Company.FlyScan.Runtime/FlyScanAxisPage.cs) · [汇川会话调度](Applications/FlyScan/Company.FlyScan.Runtime/NativeFlyScanWorkbench.cs)
 
 ### 轴回原点
 

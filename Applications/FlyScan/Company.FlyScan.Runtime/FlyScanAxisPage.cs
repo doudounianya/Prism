@@ -5,9 +5,10 @@ using System.Globalization;
 
 namespace Company.FlyScan.Runtime;
 
-public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChanged
+public sealed class FlyScanAxisPage : IAxisParameterPage, INotifyPropertyChanged, IDisposable
 {
-    private readonly SimulatedMachine _machine;
+    private readonly IAxisPageSource _machine;
+    private CancellationTokenSource? _hold;
     private readonly Dictionary<AxisId, (PositionRow Absolute, PositionRow Relative)> _positions;
     private readonly ParameterField _enabled = new(), _home = new(), _negativeLimit = new(), _positiveLimit = new(), _origin = new();
     private readonly ParameterField _actualPosition = new(), _actualVelocity = new(), _target = new(), _alarm = new(), _stop = new(), _idleSwitch = new();
@@ -19,21 +20,22 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
     private int _selectedTab = 3;
     private IReadOnlyList<ManualParameter> _manualParameters = [];
 
-    public SimulatedAxisPage(SimulatedMachine machine)
+    public FlyScanAxisPage(IAxisPageSource machine)
     {
         _machine = machine;
+        Devices = [new DeviceOption(machine.AxisDeviceName)];
         Components = machine.Axes.Select(x => new AxisOption(x)).ToArray();
         _positions = Components.ToDictionary(option => option.Axis.Axis, option =>
             (new PositionRow(option, false), new PositionRow(option, true)));
         _selected = Components.FirstOrDefault();
         LoadManualParameters();
-        _machine.PropertyChanged += (_, _) => Refresh();
+        _machine.PropertyChanged += MachineChanged;
         Refresh();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
-    public IReadOnlyList<string> Devices { get; } = ["IMC30G-E 仿真"];
-    public string SelectedDevice { get => Devices[0]; set { } }
+    public IReadOnlyList<DeviceOption> Devices { get; }
+    public DeviceOption SelectedDevice { get => Devices[0]; set { } }
     public IReadOnlyList<AxisOption> Components { get; }
     public AxisOption? SelectedComponent
     {
@@ -41,7 +43,7 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
         set
         {
             if (value == _selected || value is null || !Components.Contains(value)) return;
-            _machine.ReleaseJog();
+            _ = ReleaseJogAsync();
             ++_selectionVersion;
             _selected = value;
             LoadManualParameters();
@@ -68,8 +70,11 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
     public bool CanUseControls => _visible && !_machine.IsFollower(Axis.Axis) && _machine.CanAdjust &&
         _feedback is { Mapped: true, EmergencyStop: false };
     public bool CanOperate => CanUseControls;
+    public bool ShowPositioning => _machine.IsAxisSimulation;
+    public bool SupportsHoming => _machine.SupportsHoming;
+    public bool SupportsReset => _machine.IsAxisSimulation;
     public string WriteModeText => _machine.IsFollower(Axis.Axis) ? "同步从轴 · 仅反馈" :
-        CanUseControls ? "手动调试 · 仿真操作" : "只读查看";
+        !CanUseControls ? "只读查看" : ShowPositioning ? "手动调试 · 仿真操作" : "手动调试 · 汇川轴";
     public string OperationMessage { get; private set; } = "";
     public string PositionColumnTitle => SelectedTab == 4 ? "相对位置" : "绝对位置";
     private AxisConfiguration Axis => SelectedComponent!.Axis;
@@ -86,7 +91,7 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
     public ParameterField StopState => _stop;
     public ParameterField NegativeState => _idleSwitch;
     public ParameterField PositiveState => _idleSwitch;
-    public ParameterField ResetState => _idleSwitch;
+    public ParameterField? ResetState => SupportsReset ? _idleSwitch : null;
     public ParameterField NegativeLimit => _negativeLimit;
     public ParameterField PositiveLimit => _positiveLimit;
     public ParameterField OriginSensor => _origin;
@@ -95,8 +100,8 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
     public ParameterField ActualVelocity => _actualVelocity;
     public ParameterField? ActualTorque => null;
     public ParameterField TargetPosition => _target;
-    public IReadOnlyList<PositionRow> AbsolutePositions => [_positions[Axis.Axis].Absolute];
-    public IReadOnlyList<PositionRow> RelativePositions => [_positions[Axis.Axis].Relative];
+    public IReadOnlyList<PositionRow> AbsolutePositions => ShowPositioning ? [_positions[Axis.Axis].Absolute] : [];
+    public IReadOnlyList<PositionRow> RelativePositions => ShowPositioning ? [_positions[Axis.Axis].Relative] : [];
     public IReadOnlyList<ManualParameter> ManualParameters => _manualParameters;
     private void LoadManualParameters() => _manualParameters =
     [
@@ -106,14 +111,13 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
         new("点动减速度", Axis.JogDeceleration, DecelerationUnit)
     ];
 
-    public Task SetViewVisibleAsync(bool visible)
+    public async Task SetViewVisibleAsync(bool visible)
     {
-        if (_visible == visible) return Task.CompletedTask;
+        if (_visible == visible) return;
         _visible = visible;
         ++_selectionVersion;
-        if (!visible) _machine.ReleaseJog();
+        if (!visible) await ReleaseJogAsync();
         Refresh();
-        return Task.CompletedTask;
     }
 
     public Task RefreshAsync()
@@ -126,7 +130,7 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
     {
         _feedback = _visible ? _machine.ReadAxis(Axis.Axis) : null;
         _enabled.Set(_feedback?.Enable);
-        _home.Set(_feedback?.Homed);
+        _home.Set(SupportsHoming ? _feedback?.Homed : null);
         _negativeLimit.Set(_feedback?.NegativeLimit);
         _positiveLimit.Set(_feedback?.PositiveLimit);
         _origin.Set(_feedback is { OriginKnown: true } ? _feedback.Origin : null);
@@ -161,34 +165,55 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
     }
     private void Publish(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
-    public Task OperateAsync(string action, int? position = null)
+    public Task OperateAsync(string action, int? position = null) => SubmitAxisAsync(action);
+
+    private async Task SubmitAxisAsync(string action, CancellationToken hold = default)
     {
         string message = "当前条件不允许轴操作。";
-        if (CanOperate) _machine.TryOperateAxis(Axis.Axis, action, out message);
+        long selection = _selectionVersion;
+        if (CanOperate) (_, message) = await _machine.OperateAxisAsync(Axis.Axis, action, 0, _machine.ContextVersion, hold);
+        if (selection != _selectionVersion) return;
         OperationMessage = message;
         Publish(nameof(OperationMessage));
         Refresh();
-        return Task.CompletedTask;
     }
-    public Task PressMomentaryAsync(string action) => OperateAsync(action);
-    public Task ReleaseJogAsync() { _machine.ReleaseJog(); Refresh(); return Task.CompletedTask; }
-
-    public Task MoveAsync(object row)
+    public Task PressMomentaryAsync(string action)
     {
-        if (row is not PositionRow target || !CurrentRow(target) || !CanOperate) return Task.CompletedTask;
+        if (!CanOperate) return Task.CompletedTask;
+        if (action is not ("Positive" or "Negative")) return SubmitAxisAsync(action);
+        if (_hold is not null) return Task.CompletedTask;
+        _hold = new CancellationTokenSource();
+        return SubmitAxisAsync(action, _hold.Token);
+    }
+
+    public async Task ReleaseJogAsync()
+    {
+        if (_hold is { } hold)
+        {
+            _hold = null;
+            hold.Cancel();
+            hold.Dispose();
+        }
+        await _machine.ReleaseAxisJogAsync();
+        Refresh();
+    }
+
+    public async Task MoveAsync(object row)
+    {
+        if (!ShowPositioning || row is not PositionRow target || !CurrentRow(target) || !CanOperate) return;
         bool stop = target.RunState.BooleanValue == true;
-        bool accepted = _machine.TryOperateAxis(Axis.Axis,
-            stop ? "Stop" : target.IsRelative ? "Relative" : "Absolute", out var message, target.Target);
+        var (accepted, message) = await _machine.OperateAxisAsync(Axis.Axis,
+            stop ? "Stop" : target.IsRelative ? "Relative" : "Absolute", target.Target, _machine.ContextVersion);
         OperationMessage = message;
         if (!stop && accepted) _activePosition = target;
         Publish(nameof(OperationMessage));
         Refresh();
-        return Task.CompletedTask;
     }
 
     public ParameterEntry? BeginEntry(object field)
     {
-        if (!CanOperate || _feedback?.Busy != false || !_machine.CanOperate(Axis.Axis)) return null;
+        if (!ShowPositioning || !CanOperate || _feedback?.Busy != false ||
+            _machine.ReadAxis(Axis.Axis) is not { Mapped: true, EmergencyStop: false }) return null;
         var row = SelectedTab == 3 ? AbsolutePositions[0] : RelativePositions[0];
         if (!ReferenceEquals(row.Position, field)) return null;
         long permission = _machine.ContextVersion;
@@ -198,8 +223,8 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
         return new ParameterEntry(row.Name, PositionUnit, row.Position.Edit.Draft, false, Validate, value =>
         {
             if (permission != _machine.ContextVersion || selection != _selectionVersion || !CanOperate ||
-                !CurrentRow(row) || _machine.ReadAxis(Axis.Axis) is not { Busy: false } ||
-                !_machine.CanOperate(Axis.Axis) || Validate(value) is not null)
+                !CurrentRow(row) || _machine.ReadAxis(Axis.Axis) is not { Busy: false, Mapped: true, EmergencyStop: false } ||
+                Validate(value) is not null)
                 OperationMessage = "上下文已变化或输入无效，参数未保存。";
             else
             {
@@ -214,6 +239,11 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
 
     private bool CurrentRow(PositionRow row) =>
         row.Axis == SelectedComponent && row.IsRelative == (SelectedTab == 4);
+
+    private void MachineChanged(object? sender, PropertyChangedEventArgs e) => Refresh();
+    public void Dispose() => _machine.PropertyChanged -= MachineChanged;
+
+    public sealed record DeviceOption(string Name);
 
     public sealed record AxisOption(AxisConfiguration Axis)
     {
@@ -264,7 +294,7 @@ public sealed class SimulatedAxisPage : IAxisParameterPage, INotifyPropertyChang
         public event PropertyChangedEventHandler? PropertyChanged;
         public string Value { get; private set; } = "—";
         public string Unit { get; private set; } = "";
-        public string State => Value == "—" ? "无有效反馈" : "运动卡仿真";
+        public string State => Value == "—" ? "无有效反馈" : "运动卡反馈";
         public ParameterDraft Edit { get; private set; } = new("—");
         public bool? BooleanValue { get; private set; }
         public bool? DisplayBooleanValue => BooleanValue;

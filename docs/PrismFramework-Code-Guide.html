@@ -331,7 +331,7 @@ ViewNames.DeviceOverviewView or</code></pre>
 <tr><td>设备监控</td><td><code>DeviceMonitorViewModel</code> 显示 PLC 设备与通讯反馈。</td><td><code>MainWindow.SetupHistoryPages</code> 里的更新函数根据仿真在线状态刷新卡片。</td></tr>
 <tr><td>模式控制</td><td><code>ModeControlViewModel</code> 聚合 PLC 状态和操作意图，具体写入走操作入口。</td><td><code>SimulatedModePage</code> 把仿真机状态交给共用流程图。</td></tr>
 <tr><td>IO 监控</td><td><code>IoMonitorViewModel</code> 调整采集需求并读快照。</td><td><code>SimulatedIoMonitor</code> 从模拟机和工作流呈现 IO 状态。</td></tr>
-<tr><td>参数设置</td><td><code>AxisParameterViewModel</code> 与 <code>CylinderParameterViewModel</code> 用组件配置、缓存和权限会话。</td><td><code>SimulatedAxisPage</code> 与 <code>SimulatedCylinderPage</code> 对接仿真数据。</td></tr>
+<tr><td>参数设置</td><td><code>AxisParameterViewModel</code> 与 <code>CylinderParameterViewModel</code> 用组件配置、缓存和权限会话。</td><td><code>FlyScanAxisPage</code> 与 <code>FlyScanCylinderPage</code> 读取仿真或汇川设备反馈。</td></tr>
 <tr><td>报警监控</td><td><code>RealtimeAlarmViewModel</code> 消费监视服务；历史、分析分别由专用 ViewModel 处理。</td><td><code>FlyAlarmPage</code> 用同一个 SQLite 历史实现实时投影、查询与分析三条入口。</td></tr>
 <tr><td>生产数据</td><td>今日、日报、趋势通过 <code>IProductionCapacityQueryService</code> 对接数据口径，PLC 缓存和已入库历史需要分别查。</td><td><code>FlyProductionPage</code> 与 <code>FlyProductionCalendar</code> 按完成工件与生产日汇总。</td></tr>
 <tr><td>工艺参数</td><td><code>ProcessParameterViewModel</code> 与 PLC 工艺绑定负责该页。</td><td><code>FlyScanPage</code> 配方、示教和运行交互。</td></tr>

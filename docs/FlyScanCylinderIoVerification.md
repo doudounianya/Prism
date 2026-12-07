@@ -84,7 +84,7 @@ dotnet publish Company.Shell/Company.Shell.csproj -c Release -p:CompanyProduct=F
 
 - 将[后端配置样例](../examples/Motion/FlyScan.CylinderBackend.example.json)复制到安装目录的 `Config/FlyScan.CylinderBackend.local.json`。填写现场卡号、Windows 气缸调试组 SID 及手动调试许可 DI 的 `bank`、`bit` 和 `activeLevel`，再将 `backend` 改为 `inovance`。
 - `motionProfile` 指向安装目录 `Config` 中的现场运动配置，例如 `FlyScan.CylinderMotion.local.json`。该文件需要显式设置 `enabled` 和 `allowNativeHardware`，并提供现场轴、DI 和 DO 资源范围。两个驱动读取同名的 `Config/FlyScan.Cylinders.json`，现场点位须按接线确认。手动调试许可 DI 不能与任一到位 DI 重叠。
-- 页面进入后可以只读查看。操作和调参同时依赖有效的现场手动调试许可 DI、有效的气缸反馈和启动应用的 Windows 用户令牌。变更 Windows 授权后，以相应账号重新登录并重启应用。实机气缸使用实际到位 DI，独立保存每缸延时参数。工作台顶栏标明当前只有气缸使用实机。
+- 页面进入后可以只读查看。操作和调参同时依赖有效的现场手动调试许可 DI、有效的气缸反馈和启动应用的 Windows 用户令牌。变更 Windows 授权后，以相应账号重新登录并重启应用。实机气缸使用实际到位 DI，独立保存每缸延时参数。工作台顶栏标明当前启用的设备调试范围。
 - 仿真包内没有汇川 SDK、本机后端配置或本机运动配置。启用汇川后，配置或开卡错误会提示启动失败。正常关闭窗口时先撤销气缸输出并确认 DO 读回，再释放会话。
 
 ### 公共气缸页验证
@@ -114,4 +114,39 @@ dotnet publish Company.Shell/Company.Shell.csproj -c Release -p:CompanyProduct=F
 $nugetSource = Join-Path $env:USERPROFILE '.nuget/packages'
 python -B tools/package_release_candidates.py --restore-source $nugetSource --output C:/Temp/PrismCylinderPageCandidates
 python -B tools/verify_release_candidates.py --desktop --flyscan-recovery --plc-opcua --plc-parameters --plc-mode-operations --plc-lifecycle --packages C:/Temp/PrismCylinderPageCandidates --output C:/Temp/PrismCylinderPageVerification --restore-source $nugetSource --mysql-bin 'C:/Program Files/MySQL/MySQL Server 8.0/bin'
+```
+
+## 公共轴参数页和 IO 监控
+
+- 在已配置的汇川会话上设置 `enableAxisAndIo: true`，即可把公共轴参数页和 IO 监控接到同一张卡。默认仿真。已有的实机气缸配置如果缺少该字段，轴和 IO 页继续用仿真。
+- 轴列表、轴号、DI／DO 分组来自同一份现场运动配置。确认标准回零参数的轴单位、速度和加速度单位后，可显式设置 `homingAxisUnitsPerSecondConfirmed: true`。回原点完成以控制器读回为准。
+- 使用现有手动调试许可 DI 和 Windows 授权组控制使能、回原点、按住点动和停止。松手、离开页面或撤销许可会停止原点动轴。关窗时检查未完成的轴停止和气缸输出，确认后释放会话。实机轴参数页提供手动调试，定位目标编辑留在仿真页。
+- IO 监控显示当前汇川 DI／DO 分组，保持只读。通讯异常时当前位显示未知，详情保留最后一次有效值。飞拍流程和模式工作台继续使用仿真，实机验收暂缓。
+
+### 双轴和 IO 模拟验证
+
+| 检查 | 结果 |
+| --- | --- |
+| 汇川设备公共页面 | 36 项断言通过。双轴独立使能、回原点、正反点动、停止，松手和切页释放，撤销许可停止，DI／DO 读回及断线恢复，同时回归双气缸 |
+| 汇川驱动与模拟 SDK | 27 项断言通过 |
+| FlyScan 默认桌面仿真 | 159 项断言通过 |
+| FlyScan 发布包恢复 | 42 项断言通过 |
+
+使用模拟 SDK 从公共页面复跑。含汇川驱动的独立构建已完成发布检查。
+
+### PLC HMI 离线回归
+
+2026-12-07 统一离线复跑 **26 项通过，0 项失败，0 项未运行**。Debug、Release 和 FlyScanDebug 构建均通过。
+
+| 检查 | 通过断言 |
+| --- | ---: |
+| OPC UA 模式反馈、IO 重连和停止握手 | 95 |
+| 轴及气缸参数权限 | 265 |
+| 调试开关、初始化和维护人员锁 | 141 |
+| 托盘、断线、退出和重启 | 153 |
+
+```powershell
+$nugetSource = Join-Path $env:USERPROFILE '.nuget/packages'
+python -B tools/package_release_candidates.py --restore-source $nugetSource --output C:/Temp/PrismAxisIoCandidates
+python -B tools/verify_release_candidates.py --desktop --flyscan-recovery --plc-opcua --plc-parameters --plc-mode-operations --plc-lifecycle --packages C:/Temp/PrismAxisIoCandidates --output C:/Temp/PrismAxisIoVerification --restore-source $nugetSource --mysql-bin 'C:/Program Files/MySQL/MySQL Server 8.0/bin'
 ```

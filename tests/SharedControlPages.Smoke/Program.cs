@@ -169,7 +169,7 @@ internal static partial class Program
 
         await Open("AxisTab");
         var axisView = Walk<AxisParameterView>(window).Single();
-        var axis = (SimulatedAxisPage)axisView.DataContext;
+        var axis = (FlyScanAxisPage)axisView.DataContext;
         Check(axis.Components.Count == 13 && axis.Components.Select(option => option.Axis.HardwareAxis).SequenceEqual(Enumerable.Range(0, 13)),
             "configuration loads thirteen mapped axes");
         Check(axis.Components.Take(4).All(option => option.Axis.Bus == MotionBusKind.Localbus)

@@ -7,7 +7,7 @@ using System.ComponentModel;
 namespace Company.FlyScan.Runtime;
 
 /// <summary>本机 G2 仿真运行入口。命令与模拟反馈在宿主调度线程串行执行。</summary>
-public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposable
+public sealed partial class SimulatedMachine : INotifyPropertyChanged, IAxisPageSource, IDisposable
 {
     private readonly SimulatedMotionCard _simulation;
     private readonly FlyScanDeviceService _device;
@@ -67,6 +67,24 @@ public sealed partial class SimulatedMachine : INotifyPropertyChanged, IDisposab
     public string Actor => Roles.FirstOrDefault(item => (int?)item.Role == _user.Role)?.Name ?? "访客";
     public bool CanConfigure => RoleAccessRules.CanConfigureEquipment(_user);
     public bool CanAdjust => !_disposed && _scanOwner is null && _device.IsInitialized && CanConfigure && Mode == 0 && Status == 30;
+
+    string IAxisPageSource.AxisDeviceName => "IMC30G-E 仿真";
+    bool IAxisPageSource.IsAxisSimulation => true;
+    bool IAxisPageSource.SupportsHoming => true;
+    Task<(bool Accepted, string Message)> IAxisPageSource.OperateAxisAsync(AxisId axis, string action,
+        double position, long contextVersion, CancellationToken hold)
+    {
+        if (contextVersion != ContextVersion || hold.IsCancellationRequested)
+            return Task.FromResult((false, "操作条件已变化，请重新操作。"));
+        bool accepted = TryOperateAxis(axis, action, out var message, position);
+        return Task.FromResult((accepted, message));
+    }
+
+    Task IAxisPageSource.ReleaseAxisJogAsync()
+    {
+        ReleaseJog();
+        return Task.CompletedTask;
+    }
 
     public void SelectRole(UserRole? role)
     {

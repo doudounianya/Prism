@@ -6,8 +6,8 @@ using System.Security.Principal;
 
 namespace Company.FlyScan.Runtime;
 
-/// <summary>在后台串行访问汇川会话，供气缸页读取快照。</summary>
-public sealed class NativeCylinderPageSource : ICylinderPageSource
+/// <summary>在后台串行访问同一个汇川会话，为公共调试页面发布快照。</summary>
+public sealed partial class NativeFlyScanWorkbench : ICylinderPageSource, IAxisPageSource
 {
     private readonly object _gate = new();
     private readonly FlyScanCylinderSession _session;
@@ -21,13 +21,18 @@ public sealed class NativeCylinderPageSource : ICylinderPageSource
     private bool _closing;
     private bool _closed;
 
-    public NativeCylinderPageSource(CylinderBackendConfiguration config, string configDirectory, string mappingPath,
+    public NativeFlyScanWorkbench(CylinderBackendConfiguration config, string configDirectory, string mappingPath,
         string settingsPath, Func<SecurityIdentifier, bool> authorized,
         Func<MotionConfiguration, string, Func<CylinderDefinition, CylinderSettings>,
-            int, FlyScanCylinderSession> open, Action<Action> dispatch)
+            int, bool, FlyScanCylinderSession> open, Action<Action> dispatch)
     {
         var (motion, group, permission) = config.Resolve(configDirectory);
         _permission = permission;
+        AxisAndIoEnabled = config.EnableAxisAndIo;
+        SupportsHoming = AxisAndIoEnabled && config.HomingAxisUnitsPerSecondConfirmed;
+        Axes = Array.AsReadOnly(motion.Axes);
+        InputBankCount = motion.InputBankCount;
+        OutputBankCount = motion.OutputBankCount;
         _authorized = () => authorized(group);
         _dispatch = dispatch;
         _settingsPath = settingsPath;
@@ -39,7 +44,7 @@ public sealed class NativeCylinderPageSource : ICylinderPageSource
             var value = CylinderSettingsFile.LoadHardware(SettingsPath(cylinder.Number));
             settings.Add(cylinder.Number, value);
             return value;
-        }, config.CardNumber);
+        }, config.CardNumber, SupportsHoming);
         _snapshot = new(false, 0, ReadFeedback(), settings);
         _polling = Task.Run(PollAsync);
     }
@@ -101,7 +106,9 @@ public sealed class NativeCylinderPageSource : ICylinderPageSource
             {
                 if (_closed) return true;
                 _closing = true;
-                if (!_session.TryClose())
+                Refresh();
+                if (AxisAndIoEnabled && _axisActivity.Count != 0) Refresh();
+                if (_axisActivity.Count != 0 || !_session.TryClose())
                 {
                     Publish(false);
                     return false;
@@ -129,8 +136,12 @@ public sealed class NativeCylinderPageSource : ICylinderPageSource
     private bool Refresh()
     {
         if (_closed) return false;
-        bool allowed = !_closing && _session.ReadInput(_permission.Point) == _permission.ActiveLevel && _authorized();
+        var inputs = AxisAndIoEnabled ? _session.ReadIo(input: true) : null;
+        bool? livePermission = AxisAndIoEnabled
+            ? FindInput(inputs, _permission.Point) : _session.ReadInput(_permission.Point);
+        bool allowed = !_closing && livePermission == _permission.ActiveLevel && _authorized();
         _session.Tick(allowed);
+        if (AxisAndIoEnabled) RefreshAxisAndIo(inputs, allowed);
         Publish(allowed);
         return allowed;
     }

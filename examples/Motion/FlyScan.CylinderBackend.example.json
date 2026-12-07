@@ -3,5 +3,7 @@
   "cardNumber": 0,
   "motionProfile": "FlyScan.CylinderMotion.local.json",
   "operatorGroupSid": null,
-  "manualDebugInput": null
+  "manualDebugInput": null,
+  "enableAxisAndIo": false,
+  "homingAxisUnitsPerSecondConfirmed": false
 }

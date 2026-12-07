@@ -24,7 +24,11 @@ internal static partial class Program
         var profile = new MotionConfiguration
         {
             Enabled = true, AllowNativeHardware = true, InputBankCount = 4, OutputBankCount = 4,
-            Axes = [new AxisConfiguration { Axis = AxisId.X, HardwareAxis = 0, Bus = MotionBusKind.EtherCAT }],
+            Axes =
+            [
+                new AxisConfiguration { Axis = AxisId.X, HardwareAxis = 0, Bus = MotionBusKind.EtherCAT, HomingMethod = 1 },
+                new AxisConfiguration { Axis = AxisId.Y, HardwareAxis = 1, Bus = MotionBusKind.EtherCAT, HomingMethod = 1 }
+            ],
             Coordinates = []
         };
         File.WriteAllText(Path.Combine(configDirectory, motionFile), MotionConfigurationFile.Serialize(profile));
@@ -35,21 +39,23 @@ internal static partial class Program
               "cardNumber":0,
               "motionProfile":"FlyScan.CylinderMotion.local.json",
               "operatorGroupSid":"S-1-5-21-100-200-300-1200",
-              "manualDebugInput":{"bank":0,"bit":11,"activeLevel":true}
+              "manualDebugInput":{"bank":0,"bit":11,"activeLevel":true},
+              "enableAxisAndIo":true,
+              "homingAxisUnitsPerSecondConfirmed":true
             }
             """;
         File.WriteAllText(backendPath, backend);
         var nativeConfig = CylinderBackendConfiguration.Load(configDirectory);
         Check(nativeConfig.IsNative && nativeConfig.Resolve(configDirectory).Permission.Bit == 11,
             "explicit backend configuration selects the Inovance mapping and manual-debug DI");
-        var sdk = new MockInovance();
+        var sdk = new MockInovance { AxisCount = 2 };
         var driver = new INOVANCEControlCard(sdk);
         var journal = Path.Combine(directory, "Simulation", "run.json");
         try
         {
-            _ = new NativeCylinderPageSource(nativeConfig with { ManualDebugInput = new(2, 0, true) },
+            _ = new NativeFlyScanWorkbench(nativeConfig with { ManualDebugInput = new(2, 0, true) },
                 configDirectory, mapping, Path.Combine(directory, "unused.json"), _ => true,
-                (configuration, path, settings, _) => InovanceCylinders.Open(driver, configuration, path, settings, TimeProvider.System),
+                (configuration, path, settings, _, _) => InovanceCylinders.Open(driver, configuration, path, settings, TimeProvider.System),
                 action => action());
             throw new InvalidOperationException("a cylinder limit was accepted as the manual-debug permission");
         }
@@ -67,8 +73,12 @@ internal static partial class Program
             CylinderConfigDirectory = configDirectory,
             SimulationJournalPath = journal,
             AuthorizeCylinderOperator = group => group.Value == operatorSid && Volatile.Read(ref authorized) == 1,
-            OpenCylinderSession = (configuration, path, settings, _) =>
-                InovanceCylinders.Open(new INOVANCEControlCard(sdk), configuration, path, settings, TimeProvider.System)
+            OpenCylinderSession = (configuration, path, settings, _, unitsConfirmed) =>
+            {
+                var card = new INOVANCEControlCard(sdk);
+                card.Options.HomingAxisUnitsPerSecondConfirmed = unitsConfirmed;
+                return InovanceCylinders.Open(card, configuration, path, settings, TimeProvider.System);
+            }
         };
         app.Startup += (_, _) => app.Dispatcher.InvokeAsync(async () =>
         {
@@ -154,6 +164,7 @@ internal static partial class Program
                 await Until(() => !ButtonFor("伸出").IsEnabled);
                 Check(model.Extend.Sensor.DisplayBooleanValue == true && model.BeginEntry(model.Extend.AlarmDelay) is null,
                     "revoking account authorization restores read-only with the real sensor value visible");
+                await VerifyNativeAxesIoAsync(window, sdk, allowed => Volatile.Write(ref authorized, allowed ? 1 : 0), Until);
             }
             catch (Exception error)
             {
@@ -163,8 +174,8 @@ internal static partial class Program
             finally { window.Close(); }
         }, DispatcherPriority.ApplicationIdle);
         int result = app.Run();
-        Check(sdk.Closes == 1 && sdk.Outputs.All(word => word == 0),
-            "closing the desktop confirms the native coils are OFF before releasing the session");
+        Check(sdk.Closes == 1 && sdk.Outputs.All(word => word == 0) && sdk.Velocity.All(value => value == 0),
+            "closing the desktop confirms native axes stopped and coils OFF before releasing the one session");
         return failure == 0 ? result : failure;
 
         static async Task Until(Func<bool> condition)

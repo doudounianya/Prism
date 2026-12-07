@@ -56,6 +56,39 @@ public sealed class FlyScanCylinderSession : IDisposable
 
     public IReadOnlyList<CylinderDefinition> Cylinders { get; }
 
+    public IReadOnlyList<AxisState> ReadAxes()
+    {
+        lock (_gate)
+            return !_closed && _device.RefreshAxes() ? _device.AxisStates : [];
+    }
+
+    public IReadOnlyList<DigitalPointState>? ReadIo(bool input)
+    {
+        lock (_gate)
+            return !_closed ? _device.ReadDigitalPoints(input) : null;
+    }
+
+    public bool TryOperateAxis(AxisId axis, string action, out string message)
+    {
+        lock (_gate)
+        {
+            if (!_closing && !_closed && _device.ReadAxis(axis) is { Mapped: true, EmergencyStop: false } state)
+                return _device.OperateAxis(state, action, 0, out message);
+            message = "轴反馈无效或当前轴不可操作。";
+            return false;
+        }
+    }
+
+    public bool TryStopAxis(AxisId axis, out string message)
+    {
+        lock (_gate)
+        {
+            if (!_closed) return _device.Stop(axis, StopMode.Decelerate, out message);
+            message = "控制卡会话已关闭。";
+            return false;
+        }
+    }
+
     public bool? ReadInput(CylinderIoPoint point)
     {
         lock (_gate)

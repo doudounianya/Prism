@@ -8,7 +8,8 @@ using System.Text.Json.Serialization;
 namespace Company.FlyScan.Runtime;
 
 public sealed record CylinderBackendConfiguration([property: JsonRequired] string Backend, int CardNumber,
-    string? MotionProfile, string? OperatorGroupSid, CylinderPermissionInput? ManualDebugInput)
+    string? MotionProfile, string? OperatorGroupSid, CylinderPermissionInput? ManualDebugInput,
+    bool EnableAxisAndIo = false, bool HomingAxisUnitsPerSecondConfirmed = false)
 {
     public const string FileName = "FlyScan.CylinderBackend.local.json";
     public bool IsNative => Backend == "inovance";
@@ -39,11 +40,11 @@ public sealed record CylinderBackendConfiguration([property: JsonRequired] strin
             MotionProfile.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
             !MotionProfile.EndsWith(".local.json", StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(OperatorGroupSid) || ManualDebugInput is not { Bit: >= 0 and < 16 } permission)
-            throw new InvalidDataException("汇川气缸需要配置卡号、本机运动配置、Windows 授权组 SID 和手动调试许可 DI。");
+            throw new InvalidDataException("汇川会话需要配置卡号、本机运动配置、Windows 授权组 SID 和手动调试许可 DI。");
         var securityGroup = new SecurityIdentifier(OperatorGroupSid);
         if (!securityGroup.IsAccountSid() || securityGroup.IsWellKnown(WellKnownSidType.AccountAdministratorSid) ||
             securityGroup.IsWellKnown(WellKnownSidType.AccountGuestSid))
-            throw new InvalidDataException("请配置专用于气缸调试的 Windows 安全组 SID。");
+            throw new InvalidDataException("请配置专用于设备调试的 Windows 安全组 SID。");
 
         var motion = MotionConfigurationFile.Load(Path.Combine(configDirectory, MotionProfile));
         if (!motion.Enabled || !motion.AllowNativeHardware)
